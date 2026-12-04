@@ -70,7 +70,8 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkLineBreaks,
-  remarkFrontmatter,
+  // Why: Hugo and Zola write front matter as TOML with +++; the default is YAML only.
+  [remarkFrontmatter, ['yaml', 'toml']],
   remarkMath,
   remarkMarkdownDocLinks
 ]
