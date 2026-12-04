@@ -19,6 +19,7 @@ export function AgentDashboardExperimentalSetting({
   const t = useTranslate()
   const enabled = settings.experimentalAgentDashboardPopout === true
   const mode = settings.experimentalAgentDashboardMode ?? 'in-window'
+  const showIdle = settings.experimentalAgentDashboardShowIdle === true
 
   return (
     <SearchableSetting
@@ -52,44 +53,68 @@ export function AgentDashboardExperimentalSetting({
           onCheckedChange={() => updateSettings({ experimentalAgentDashboardPopout: !enabled })}
         />
       </div>
-      {enabled && canOpenAgentDashboardPopout() ? (
+      {enabled ? (
         <div className="ml-4 space-y-3 border-l border-border pl-4">
+          {canOpenAgentDashboardPopout() ? (
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 shrink space-y-0.5">
+                <Label>
+                  {t(
+                    'auto.components.settings.ExperimentalPane.agentDashboard.modeLabel',
+                    'Open as'
+                  )}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.settings.ExperimentalPane.agentDashboard.modeCopy',
+                    'Show the dashboard as an in-window board beside the sidebar or a separate pop-out window.'
+                  )}
+                </p>
+              </div>
+              <SettingsSegmentedControl
+                value={mode}
+                onChange={(next) => updateSettings({ experimentalAgentDashboardMode: next })}
+                ariaLabel={t(
+                  'auto.components.settings.ExperimentalPane.agentDashboard.modeAriaLabel',
+                  'Agent Dashboard open mode'
+                )}
+                size="sm"
+                options={[
+                  {
+                    value: 'in-window',
+                    label: t(
+                      'auto.components.settings.ExperimentalPane.agentDashboard.modeInWindow',
+                      'In-window'
+                    )
+                  },
+                  {
+                    value: 'popout',
+                    label: t(
+                      'auto.components.settings.ExperimentalPane.agentDashboard.modePopout',
+                      'Pop-out'
+                    )
+                  }
+                ]}
+              />
+            </div>
+          ) : null}
+          {/* The pop-out board has no settings menu, so the idle switch lives here too. */}
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 shrink space-y-0.5">
-              <Label>
-                {t('auto.components.settings.ExperimentalPane.agentDashboard.modeLabel', 'Open as')}
-              </Label>
+              <Label>{t('dashboardPopout.settings.showIdle', 'Show idle agents')}</Label>
               <p className="text-xs text-muted-foreground">
                 {t(
-                  'auto.components.settings.ExperimentalPane.agentDashboard.modeCopy',
-                  'Show the dashboard as an in-window board beside the sidebar or a separate pop-out window.'
+                  'dashboardPopout.settings.showIdleCopy',
+                  'Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default.'
                 )}
               </p>
             </div>
-            <SettingsSegmentedControl
-              value={mode}
-              onChange={(next) => updateSettings({ experimentalAgentDashboardMode: next })}
-              ariaLabel={t(
-                'auto.components.settings.ExperimentalPane.agentDashboard.modeAriaLabel',
-                'Agent Dashboard open mode'
-              )}
-              size="sm"
-              options={[
-                {
-                  value: 'in-window',
-                  label: t(
-                    'auto.components.settings.ExperimentalPane.agentDashboard.modeInWindow',
-                    'In-window'
-                  )
-                },
-                {
-                  value: 'popout',
-                  label: t(
-                    'auto.components.settings.ExperimentalPane.agentDashboard.modePopout',
-                    'Pop-out'
-                  )
-                }
-              ]}
+            <Switch
+              checked={showIdle}
+              aria-label={t('dashboardPopout.settings.showIdle', 'Show idle agents')}
+              onCheckedChange={() =>
+                updateSettings({ experimentalAgentDashboardShowIdle: !showIdle })
+              }
             />
           </div>
         </div>
