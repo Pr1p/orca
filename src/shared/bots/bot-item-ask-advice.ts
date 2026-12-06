@@ -185,8 +185,8 @@ function prose(text: string): string {
 }
 
 // Root, home, relative and drive paths with either separator, and UNC shares; not a lone `\`, which
-// escapes markdown.
-const PATH_START = /^(?:\/|\\\\|~[/\\]|\.{1,2}[/\\]|[A-Za-z]:[/\\])/
+// escapes markdown, and not a doubled one before a hash, which is the escape for a lone `\`.
+const PATH_START = /^(?:\/|\\\\[^\\]+[\\/]|~[/\\]|\.{1,2}[/\\]|[A-Za-z]:[/\\])/
 
 /** A path, even wrapped in brackets or quotes: the bot pointed at it, so its ids are fine. */
 function isPath(token: string): boolean {

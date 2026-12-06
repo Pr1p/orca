@@ -41,9 +41,10 @@ describe('botItemAskAdvice', () => {
     ]) {
       expect(advise(`Delete ${path} now?`)).toBeNull()
     }
-    // Not paths: a bare relative name, and a markdown escape.
+    // Not paths: a bare relative name, a markdown escape, and a UNC prefix with no share.
     expect(advise('Delete logs/run-3f9a2c7d1e4b.log now?')?.codes).toEqual(['jargon'])
     expect(advise('Ship \\*3f9a2c7d1e4b\\* now?')?.codes).toEqual(['jargon'])
+    expect(advise('Ship \\\\3f9a2c7d1e4b now?')?.codes).toEqual(['jargon'])
   })
 })
 
