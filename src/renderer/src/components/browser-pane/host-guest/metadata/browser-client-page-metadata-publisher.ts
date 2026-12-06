@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { RuntimeBrowserClientPlacement } from '../../../../../../shared/browser/client-hosting/runtime-browser-placement'
 import { remoteTabFaviconUrl } from '../../../../../../shared/browser/browser-favicon-url'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 export type BrowserClientPageMetadataSnapshot = Pick<
   BrowserClientPageMetadataParams,
@@ -70,7 +71,7 @@ export function createBrowserClientPageMetadataPublisher(options: {
         pageHostGeneration: options.placement.pageHostGeneration,
         revision: options.nextRevision(),
         ...wireSnapshot,
-        title: wireSnapshot.title.slice(0, 4096)
+        title: sliceAtCodeUnitLimit(wireSnapshot.title, 4096)
       })
     } catch (error) {
       request = Promise.reject(error)
