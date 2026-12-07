@@ -50,7 +50,15 @@ export type PluginCatalogReleaseReport = {
 }
 
 /** Git ran and exited non-zero, so its stderr is an answer; spawn failures and timeouts are not. */
-class GitExitError extends Error {}
+class GitExitError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode: number,
+    readonly stderr: string
+  ) {
+    super(message)
+  }
+}
 
 const runGitBytes: PluginGitBytesRunner = async (args, options) => {
   const failure = (detail: string) => `git ${args[0]} failed: ${detail}`
@@ -74,7 +82,9 @@ const runGitBytes: PluginGitBytesRunner = async (args, options) => {
   }
   if (result.code !== 0) {
     const message = failure(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)
-    throw result.code === null ? new Error(message) : new GitExitError(message)
+    throw result.code === null
+      ? new Error(message)
+      : new GitExitError(message, result.code, result.stderr)
   }
   return result.stdoutBytes ?? Buffer.alloc(0)
 }
@@ -207,6 +217,12 @@ function gitErrorReport(error: unknown): { note: string; gitError: string } {
   return { note: `no catalog release entry: ${gitError}`, gitError }
 }
 
+/** `rev-parse --verify --quiet` exits 1 saying nothing only when HEAD has no commit; a corrupt object
+ *  exits 128 with a diagnostic, which committing would not fix. */
+function isMissingHead(error: unknown): boolean {
+  return error instanceof GitExitError && error.exitCode === 1 && error.stderr === ''
+}
+
 /** The catalog release entry for the committed HEAD of the repository holding `pluginDir`,
  *  hashed from the commit's blobs exactly as install does. Offline; never runs plugin code. */
 export async function pluginCatalogReleaseForHead(
@@ -231,7 +247,7 @@ export async function pluginCatalogReleaseForHead(
   try {
     commit = await gitText(pluginDir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
   } catch (error) {
-    if (!(error instanceof GitExitError)) {
+    if (!isMissingHead(error)) {
       return { ...(sourcePath ? { sourcePath } : {}), ...gitErrorReport(error), ...withWarning }
     }
   }

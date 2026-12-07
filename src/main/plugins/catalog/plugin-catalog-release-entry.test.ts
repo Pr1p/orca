@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,4 +55,22 @@ it('reports a timed-out HEAD read instead of asking for a commit', async () => {
     note: 'no catalog release entry: git rev-parse failed: timed out',
     gitError: 'git rev-parse failed: timed out'
   })
+})
+
+it('asks for a commit only when HEAD has no commit', async () => {
+  execFileSync('git', ['init', '--quiet', dir])
+  expect(await pluginCatalogReleaseForHead(dir)).toEqual({
+    note: 'no catalog release entry: HEAD is not a SHA-1 commit; commit the plugin first'
+  })
+})
+
+it('reports a corrupt HEAD object instead of asking for a commit', async () => {
+  execFileSync('git', ['init', '--quiet', dir])
+  execFileSync('git', ['-C', dir, 'symbolic-ref', 'HEAD', 'refs/heads/fixture'])
+  const sha = 'a'.repeat(40)
+  writeFileSync(join(dir, '.git', 'refs', 'heads', 'fixture'), `${sha}\n`)
+  mkdirSync(join(dir, '.git', 'objects', 'aa'), { recursive: true })
+  writeFileSync(join(dir, '.git', 'objects', 'aa', sha.slice(2)), 'not a Git object\n')
+  const report = await pluginCatalogReleaseForHead(dir)
+  expect(report.note).toBe(`no catalog release entry: ${report.gitError}`)
 })
