@@ -109,12 +109,18 @@ export async function sessionMcpLaunchTools(
           }
         }
       : {}
+  // A bound project's repo scopes a bot's list; otherwise the chat's own folder (unlisted → later).
+  const workspaceKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
+  const workspace: HostWorkspace = { key: workspaceKey }
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // Use the bound project's primary repo key when available; standalone bots follow the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, { key: deps.workspaceKey ?? null }, deps.hostFolder)
+      ? await hostServersFor(
+          record.provider,
+          { key: deps.workspaceKey ?? workspaceKey },
+          deps.hostFolder
+        )
       : undefined
     // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
     const stillEnabled =
@@ -138,8 +144,7 @@ export async function sessionMcpLaunchTools(
       launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
     }
   }
-  const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
-  const read = await hostServersFor(record.provider, { key }, deps.hostFolder)
+  const read = await hostServersFor(record.provider, workspace, deps.hostFolder)
   if (!read) {
     return { tools: SessionMcpTools.none, launched: null }
   }

@@ -6,6 +6,7 @@ import {
   normalizeMcpAgentId,
   type McpServerConnection
 } from '../../shared/mcp-servers/mcp-servers'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { BotController } from '../bots/bot-controller'
 import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
@@ -85,9 +86,13 @@ function callerTarget(
     if (!bot.hostMcpServers) {
       throw notForCaller(`${bot.name} doesn’t use this host’s MCP servers.`)
     }
-    // Use the bound project's primary repo key when available; standalone bots follow `workspaces.later`.
+    // A bound project's repo scopes the bot's list; otherwise the chat's own workspace (or its home).
     return {
-      workspace: { key: resolveBotMcpWorkspaceKey(bot, runtime) },
+      workspace: {
+        key:
+          resolveBotMcpWorkspaceKey(bot, runtime) ??
+          mcpServerWorkspaceKeyOf(caller.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId))
+      },
       relayOwner: bot.id,
       botFolder: botHomeFolder(bot)
     }

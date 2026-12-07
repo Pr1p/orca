@@ -16,6 +16,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   isMcpServerOnInWorkspace,
   normalizeMcpAgentId
@@ -30,12 +31,13 @@ function useBotMcpWorkspaceKey(bot: Bot): string | null {
   const projectHostSetups = useAppStore((state) => state.projectHostSetups)
 
   return useMemo(() => {
+    const folderKey = folderWorkspaceKey(bot.folderWorkspaceId)
     if (!bot.projectId) {
-      return null
+      return folderKey
     }
     const project = projects.find((entry) => entry.id === bot.projectId)
     if (!project) {
-      return null
+      return folderKey
     }
     const hostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID
     const candidates = [
@@ -53,8 +55,8 @@ function useBotMcpWorkspaceKey(bot: Bot): string | null {
         return repo.id
       }
     }
-    return project.sourceRepoIds[0] ?? null
-  }, [bot.hostId, bot.projectId, projectHostSetups, projects, repos])
+    return project.sourceRepoIds[0] ?? folderKey
+  }, [bot.folderWorkspaceId, bot.hostId, bot.projectId, projectHostSetups, projects, repos])
 }
 
 function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
@@ -87,7 +89,7 @@ function HostServerNames({ bot }: { bot: Bot }): React.JSX.Element {
     return <span className="block truncate text-xs text-muted-foreground" />
   }
 
-  // Servers enabled for this bot's agent and either global (`later: true`) or enabled for its bound project.
+  // Servers on for this bot's agent and either global (`later`), its bound project, or its folder.
   const agentAllowed = list.servers.filter((server) => !server.agentsOff.includes(agentId))
   const names = agentAllowed
     .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
