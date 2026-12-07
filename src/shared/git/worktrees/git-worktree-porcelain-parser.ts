@@ -40,7 +40,9 @@ export function parseWorktreeList(
       } else if (line.startsWith('HEAD ')) {
         head = detachPorcelainString(line.slice('HEAD '.length))
       } else if (line.startsWith('branch ')) {
-        branch = detachPorcelainString(line.slice('branch '.length))
+        const ref = detachPorcelainString(line.slice('branch '.length))
+        // Git prints whatever HEAD symrefs to; anything outside refs/heads is a detached HEAD, not a branch (#59115).
+        branch = ref.startsWith('refs/heads/') ? ref : ''
       } else if (line === 'bare') {
         isBare = true
       } else if (line === 'sparse') {
