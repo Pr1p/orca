@@ -258,6 +258,27 @@ describe('--on trigger specs', () => {
     )
   })
 
+  it('refuses a blank subject= instead of watching every thread', () => {
+    expect(() => parseAutomationEventTrigger('slack.message subject="   "')).toThrow(
+      'needs subject= to name text'
+    )
+    expect(() => parseAutomationEventTrigger('github.ci_failed subject="   "')).toThrow(
+      'needs subject= to name text'
+    )
+  })
+
+  it('refuses a blank gmail from= or to= entry instead of watching every email', () => {
+    expect(() => parseAutomationEventTrigger('gmail.new_email from=,')).toThrow(
+      'needs from= to list addresses'
+    )
+    expect(() => parseAutomationEventTrigger('gmail.new_email from=sam@acme.com,')).toThrow(
+      'needs from= to list addresses'
+    )
+    expect(() => parseAutomationEventTrigger('gmail.new_email to=,')).toThrow(
+      'needs to= to list addresses'
+    )
+  })
+
   it('reads from=me as your own pull requests, on github.pr_opened only', () => {
     const mine = parseAutomationEventTrigger('github.pr_opened in=acme/web from=me')
     expect(mine).toMatchObject({ source: 'github', event: 'pr_opened', fromOwner: true })
