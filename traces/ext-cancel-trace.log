@@ -1,0 +1,93 @@
+# Extensions import: decline reports a failure; store 204 reported as "Not a CRX file"
+
+Environment: Windows 10 Pro 22H2 (19045), Orca main 6474340e6b6, Chrome closed,
+real "Default" profile (17 Web Store extensions detected). Electron renderer is hidden
+(ORCA_BACKGROUND_LAUNCH=1, electron-headless project); the probe drives the real
+main-process import via window.api.browser.sessionImportDataFromBrowser and declines
+the confirmation via window.api.browser.respondExtensionInstallPrompt({ accepted: false }).
+
+## 1. Before the fix — declining the confirmation
+
+Probe output (zz-ext-import-probe/log.txt):
+
+browsers [{"family":"chrome","selected":"Default","profiles":["Default","Profile 1","Profile 2","Profile 3","Profile 5","Profile 6"]},{"family":"edge","selected":"Default","profiles":["Default"]}]
+profile default Default
+prompt-received true
+prompt {"name":"ColorZilla, Octotree - GitHub code tree, GraphiTabs, Tampermonkey, ima知识库, Immersive Translate: AI Web, PDF & Video Translator, OneNote Web Clipper, Kimi, ChatGPT, and 划词翻译","permissions":31,"hostPermissions":17}
+button-click-failed
+accepted-via-ui false
+declined-via-api true
+result {"status":"error","installed":0,"already":0,"names":[],"skipped":["dnjmkngpgokbgbkkojmiidiolodmenkn :: Only Chrome Web Store extensions can be imported","eaimihpjnaojoimlmgcboiepknhkemne :: Only Chrome Web Store extensions can be imported","影刀RPA :: Only Chrome Web Store extensions can be imported","Btools :: Extension download timed out","Gemini Voyager :: Not a CRX file","Vue.js devtools :: Extension download timed out","EditThisCookie (V3) :: Extension download timed out","Bookmarks clean up :: Extension download timed out","Web to PDF - 网页转PDF :: Extension download timed out","Proxy SwitchyOmega 3 (ZeroOmega) :: Extension download timed out","ColorZilla :: Installation was canceled","Octotree - GitHub code tree :: Installation was canceled","GraphiTabs :: Installation was canceled","Tampermonkey :: Installation was canceled","ima知识库 :: Installation was canceled","Immersive Translate: AI Web, PDF & Video Translator :: Installation was canceled","OneNote Web Clipper :: Installation was canceled","Kimi :: Installation was canceled","ChatGPT :: Installation was canceled","划词翻译 :: Installation was canceled"],"error":"Extensions couldn't be imported from Google Chrome."}
+VERDICT error
+
+## 2. After the fix — same profile, same decline
+
+Probe output:
+
+browsers [{"family":"chrome","selected":"Default","profiles":["Default","Profile 1","Profile 2","Profile 3","Profile 5","Profile 6"]},{"family":"edge","selected":"Default","profiles":["Default"]}]
+profile default Default
+prompt-received true
+prompt {"name":"ColorZilla, Octotree - GitHub code tree, Btools, GraphiTabs, Tampermonkey, and Immersive Translate: AI Web, PDF & Video Translator","permissions":22,"hostPermissions":10}
+button-click-failed
+accepted-via-ui false
+declined-via-api true
+result {"status":"warning","installed":0,"already":0,"names":[],"skipped":["dnjmkngpgokbgbkkojmiidiolodmenkn :: Only Chrome Web Store extensions can be imported","eaimihpjnaojoimlmgcboiepknhkemne :: Only Chrome Web Store extensions can be imported","影刀RPA :: Only Chrome Web Store extensions can be imported","ima知识库 :: Extension download timed out","Kimi :: Extension download timed out","OneNote Web Clipper :: Extension download timed out","Gemini Voyager :: Chrome Web Store returned no download for this extension","ChatGPT :: Extension download timed out","划词翻译 :: Extension download timed out","Vue.js devtools :: Extension download timed out","EditThisCookie (V3) :: Extension download timed out","Bookmarks clean up :: Extension download timed out","Web to PDF - 网页转PDF :: Extension download timed out","Proxy SwitchyOmega 3 (ZeroOmega) :: Extension download timed out","ColorZilla :: Installation was canceled","Octotree - GitHub code tree :: Installation was canceled","Btools :: Installation was canceled","GraphiTabs :: Installation was canceled","Tampermonkey :: Installation was canceled","Immersive Translate: AI Web, PDF & Video Translator :: Installation was canceled"]}
+VERDICT warning
+
+## 3. Chrome Web Store answers 204 with an empty body
+
+curl for the CRX URL of Gemini Voyager (kjdpnimcnfinmilocccippmododhceol),
+prodversion=138.0.7204.0:
+
+HTTP/1.1 200 Connection established
+
+HTTP/1.1 204 No Content
+Content-Security-Policy: script-src 'report-sample' 'none';report-uri https://csp.withgoogle.com/csp/clientupdate-aus/1
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: Mon, 01 Jan 1990 00:00:00 GMT
+Date: Tue, 08 Dec 2026 17:05:38 GMT
+Server: GSE
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+body bytes: 0
+first 4 bytes: ""
+
+Control, ColorZilla (bhlhnicpbhignbdhedgjhgdocnmhomnp), same URL shape:
+
+HTTP/1.1 200 Connection established
+
+HTTP/1.1 302 Moved Temporarily
+Content-Security-Policy: script-src 'report-sample' 'none';report-uri https://csp.withgoogle.com/csp/clientupdate-aus/1
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Pragma: no-cache
+Expires: Mon, 01 Jan 1990 00:00:00 GMT
+Date: Tue, 08 Dec 2026 17:05:39 GMT
+Location: https://clients2.googleusercontent.com/crx/blobs/ARGaeZJF1LRAqT3brJz2mxBY3meGyd5jX6bL1G5DL_nkKoUuBMLtI0H5S2UEH6P5JgfqojVOd91h3ILGQPkj6USCm-NQldR61bt4LVNql6KiUn-AwNh5XHy-SQGy84W-RiwAxlKa5aQiRnMMORHCHoIFUU2T2NBKIkDV/BHLHNICPBHIGNBDHEDGJHGDOCNMHOMNP_4_1_0_0.crx
+Content-Type: text/html; charset=UTF-8
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+X-XSS-Protection: 1; mode=block
+Server: GSE
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+Accept-Ranges: none
+Vary: Accept-Encoding
+Transfer-Encoding: chunked
+
+HTTP/1.1 200 Connection established
+
+HTTP/1.1 200 OK
+X-GUploader-UploadID: AFy3sg16zW7jMHYCxXd4J4yhmVGuS4hWrqufW__ivCpV3ot1jMw7DMeYxYp4s1guarGC0lQE-Fi3qsetyF0Fmw
+Accept-Ranges: bytes
+Content-Length: 419870
+X-Goog-Hash: crc32c=iruSug==
+Server: UploadServer
+Date: Tue, 08 Dec 2026 03:44:13 GMT
+Expires: Wed, 08 Dec 2027 03:44:13 GMT
+Cache-Control: public, max-age=31536000
+Last-Modified: Mon, 20 May 2024 18:57:49 GMT
+ETag: 5b25c5b7_416a14db_a3b62881_f82d6d55_96127efb
+Content-Type: application/x-chrome-extension
+Age: 48087
+Alt-Svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+body bytes: 419870
+first 4 bytes: "Cr24"
