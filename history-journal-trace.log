@@ -1,0 +1,29 @@
+Browsing-history reader trace — Windows 10 22H2, Orca main 6474340e6b6 vs fix/history-stale-journal
+Captured 2026-12-08 23:52-23:57 and 2026-12-09 with the reader used by the import IPC
+(readBrowserHistorySqlite). Entry payloads (URLs, titles) are omitted; only status and counts are shown.
+
+=== Controlled: byte copy of a real, closed Edge profile (History + its journal), old code ===
+COPY db=2326528 journal=8720
+COPY result={"status":"locked"}
+
+=== Same copy, fixed code ===
+COPY db=2326528 journal=8720
+COPY result={"status":"ok","entries":353,"skipped":0}
+
+=== Real profiles, no chrome.exe / msedge.exe process running, old code ===
+PROBE chrome db=26017792 journal=12824 header=16:000000000000000000000000484ef181 wal=absent
+PROBE chrome result={"status":"locked"}
+PROBE edge db=2326528 journal=8720 header=16:00000000000000000000000089ae2928 wal=absent
+PROBE edge result={"status":"locked"}
+PROBE raw integrity=[{"integrity_check":"ok"}] counts=[{"n":13339,"visible":7047}]
+
+=== Same profiles, fixed code ===
+PROBE chrome db=26017792 journal=12824 header=16:0000000000000000000000006690ed4d wal=absent
+PROBE chrome result={"status":"ok","entries":1000,"skipped":4}
+PROBE edge db=2326528 journal=8720 header=16:00000000000000000000000089ae2928 wal=absent
+PROBE edge result={"status":"ok","entries":353,"skipped":0}
+PROBE raw integrity=[{"integrity_check":"ok"}] counts=[{"n":13341,"visible":7049}]
+
+The 16-byte journal header is 8 bytes of zeroed magic followed by the journal's own salt, and the
+zeroed magic is what SQLite checks before replaying a rollback journal. "raw" is a copy of the same
+Chrome database without its journal, opened read-only: integrity_check ok, 7k visible urls.
