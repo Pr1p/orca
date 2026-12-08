@@ -1,0 +1,47 @@
+# CDP trace for stablyai/orca#60540
+# 1) hidden-tail seal probe (main, instrumented diagnostic build at 0f23901, before the fix):
+#    drop = each byte chunk main dropped while the tab was hidden; tail=true means it joined the retained tail
+{"k":"drop","id":"xQ@@bc28fba5","chars":147,"tail":true,"ground":"","preserves":true,"seq":0,"query":false,"pending":false,"emit":false,"ep":1}
+{"k":"drop","id":"xQ@@9004c066","chars":147,"tail":true,"ground":"","preserves":true,"seq":0,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":13,"tail":true,"ground":"","preserves":true,"seq":147,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":104,"tail":true,"ground":"","preserves":true,"seq":160,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":13,"tail":true,"ground":"","preserves":true,"seq":264,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":310,"tail":true,"ground":"","preserves":true,"seq":277,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":620,"tail":true,"ground":"","preserves":true,"seq":587,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":519,"tail":true,"ground":"","preserves":true,"seq":1207,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":148,"tail":true,"ground":"","preserves":true,"seq":1726,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":18,"tail":true,"ground":"","preserves":true,"seq":1874,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":18,"tail":true,"ground":"","preserves":true,"seq":1892,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"xQ@@9004c066","chars":12534,"tail":true,"ground":"","preserves":true,"seq":1910,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"seal","has":true,"chars":14444,"stream":14444,"seqOk":true,"sizeOk":true}
+{"k":"sealed","len":14444,"kitty":true}
+{"k":"drop","id":"QB@@44660667","chars":147,"tail":true,"ground":"","preserves":true,"seq":0,"query":false,"pending":false,"emit":false,"ep":1}
+{"k":"drop","id":"QB@@6306be00","chars":147,"tail":true,"ground":"","preserves":true,"seq":0,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":13,"tail":true,"ground":"","preserves":true,"seq":147,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":111,"tail":true,"ground":"","preserves":true,"seq":160,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":6,"tail":true,"ground":"","preserves":true,"seq":271,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":158,"tail":true,"ground":"","preserves":true,"seq":277,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":298,"tail":true,"ground":"","preserves":true,"seq":435,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":13,"tail":true,"ground":"","preserves":true,"seq":733,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":297,"tail":true,"ground":"","preserves":true,"seq":746,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":683,"tail":true,"ground":"","preserves":true,"seq":1043,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":148,"tail":true,"ground":"","preserves":true,"seq":1726,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":6,"tail":true,"ground":"","preserves":true,"seq":1874,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":12,"tail":true,"ground":"","preserves":true,"seq":1880,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":18,"tail":true,"ground":"","preserves":true,"seq":1892,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"QB@@6306be00","chars":12534,"tail":true,"ground":"","preserves":true,"seq":1910,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"seal","has":true,"chars":14444,"stream":14444,"seqOk":true,"sizeOk":true}
+{"k":"sealed","len":14444,"kitty":true}
+{"k":"drop","id":"yt@@61b79c83","chars":147,"tail":true,"ground":"","preserves":true,"seq":0,"query":false,"pending":false,"emit":false,"ep":1}
+{"k":"drop","id":"yt@@3acc3a63","chars":147,"tail":true,"ground":"","preserves":true,"seq":0,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":13,"tail":true,"ground":"","preserves":true,"seq":147,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":117,"tail":true,"ground":"","preserves":true,"seq":160,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":608,"tail":true,"ground":"","preserves":true,"seq":277,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":495,"tail":true,"ground":"","preserves":true,"seq":885,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":496,"tail":true,"ground":"","preserves":true,"seq":1380,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":16,"tail":true,"ground":"","preserves":true,"seq":1876,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":18,"tail":true,"ground":"","preserves":true,"seq":1892,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"drop","id":"yt@@3acc3a63","chars":12534,"tail":true,"ground":"","preserves":true,"seq":1910,"query":false,"pending":false,"emit":false,"ep":2}
+{"k":"seal","has":true,"chars":14444,"stream":14444,"seqOk":true,"sizeOk":true}
+{"k":"sealed","len":14444,"kitty":true}
+# 2) renderer decision on the unhide marker (same diagnostic build):
