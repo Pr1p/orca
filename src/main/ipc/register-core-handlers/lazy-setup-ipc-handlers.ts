@@ -41,6 +41,7 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openUrl',
   'shell:openFilePath',
   'shell:openFileUri',
+  'shell:confirmUncHostAccess',
   'shell:pathsExist',
   'shell:pathExists',
   'shell:pickDirectory',
