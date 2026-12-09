@@ -343,6 +343,26 @@ it('shares only the skill directories and keeps agy config migrations in each pr
   }
 })
 
+it('mints the canonical installation_id before the first chat and survives an unreadable one', async () => {
+  const host = fakeHost()
+  const canonical = join(host.home, 'antigravity-cli', 'installation_id')
+
+  const first = mkdtempSync(join(host.root, 'probe-'))
+  const [, firstHome] = await agyDiscoveryHomeArgs(first, host.home)
+  const minted = readFileSync(canonical, 'utf8')
+  expect(minted).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
+  expect(readFileSync(join(firstHome!, 'antigravity-cli', 'installation_id'), 'utf8')).toBe(minted)
+
+  const second = mkdtempSync(join(host.root, 'probe-'))
+  const [, secondHome] = await agyDiscoveryHomeArgs(second, host.home)
+  expect(readFileSync(join(secondHome!, 'antigravity-cli', 'installation_id'), 'utf8')).toBe(minted)
+
+  rmSync(canonical)
+  mkdirSync(canonical)
+  const third = mkdtempSync(join(host.root, 'probe-'))
+  await expect(agyDiscoveryHomeArgs(third, host.home)).resolves.toBeDefined()
+})
+
 it('preserves other ACP arguments when replacing the home of a listing', async () => {
   const host = fakeHost()
   const folder = mkdtempSync(join(host.root, 'probe-'))

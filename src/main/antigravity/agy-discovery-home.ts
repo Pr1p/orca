@@ -1,4 +1,5 @@
 import { copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { copyPath } from '../../shared/copy-path'
 import {
@@ -47,12 +48,17 @@ export async function agyDiscoveryFolder(dataDirectory: string) {
   }
 }
 
-function isMissing(error: unknown): boolean {
+function isCode(error: unknown, ...codes: readonly string[]): boolean {
   return (
-    error instanceof Error &&
+    typeof error === 'object' &&
+    error !== null &&
     'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+    codes.includes(String(error.code))
   )
+}
+
+function isMissing(error: unknown): boolean {
+  return isCode(error, 'ENOENT', 'ENOTDIR')
 }
 
 function ignoreMissing(error: unknown): void {
@@ -121,9 +127,26 @@ export async function agyDiscoveryHomeArgs(
     }
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
     // agy mints a new installation_id per app-data dir; probes must keep the account's one.
-    await copyFile(join(from, 'installation_id'), join(target, 'installation_id')).catch(
-      ignoreMissing
-    )
+    const installationId = join(from, 'installation_id')
+    // The canonical id appears only with the first prepared chat slot, so mint it before copying.
+    const shareInstallationId = async (): Promise<void> => {
+      await mkdir(from, { recursive: true, mode: 0o700 })
+      await writeFile(installationId, randomUUID(), { flag: 'wx', mode: 0o600 }).catch(
+        (error: unknown) => {
+          // EEXIST keeps the account's own id; later steps surface anything else.
+          if (!isCode(error, 'EEXIST')) {
+            throw error
+          }
+        }
+      )
+      await copyFile(installationId, join(target, 'installation_id'))
+    }
+    await shareInstallationId().catch((error: unknown) => {
+      // Sharing is best-effort: an unreadable id must not stop the probe (agy mints a fresh one).
+      if (!isMissing(error)) {
+        console.warn('[antigravity] installation_id not shared into the discovery home:', error)
+      }
+    })
     const tokenSource = join(from, 'antigravity-oauth-token')
     await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(async (error) => {
       if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
