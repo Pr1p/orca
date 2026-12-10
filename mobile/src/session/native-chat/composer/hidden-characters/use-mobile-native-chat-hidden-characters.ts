@@ -53,10 +53,10 @@ export function useMobileNativeChatHiddenCharacters(
   const stripping = (attach: ((text: string) => void) | undefined) =>
     attach &&
     ((pasted: string): void => {
-      const { text, removed } = stripHiddenPromptCharacters(
-        pasted,
-        textAround(draft, draft.length, draft.length)
-      )
+      const { text, removed } = stripHiddenPromptCharacters(pasted, {
+        ...textAround(draft, draft.length, draft.length),
+        before: undefined
+      })
       report(removed)
       // Nothing left to send once the hidden characters are gone.
       if (text !== '') {

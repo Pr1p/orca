@@ -46,3 +46,15 @@ it('removes a direction mark in a long paste when no draft is right-to-left', ()
   expect(attachedFrom(hidden, '‏English')).toEqual(['English'])
   expect(hidden().removal).toEqual({ count: 1, kinds: ['direction'] })
 })
+
+it('judges a leading joiner in a long paste without the draft letter before it', () => {
+  const hidden = hiddenFor('नमस्ते')
+  expect(attachedFrom(hidden, '\u200Cnote')).toEqual(['note'])
+  expect(hidden().removal).toEqual({ count: 1, kinds: ['zero-width'] })
+})
+
+it('judges a leading selector in a long paste without the draft emoji before it', () => {
+  const hidden = hiddenFor('I ❤')
+  expect(attachedFrom(hidden, '\uFE0Fnote')).toEqual(['note'])
+  expect(hidden().removal).toEqual({ count: 1, kinds: ['variation-selector'] })
+})
