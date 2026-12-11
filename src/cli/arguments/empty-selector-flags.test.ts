@@ -60,6 +60,43 @@ describe('empty selector flags', () => {
     ['orchestration task-list', 'run', ['orchestration', 'task-list'], []],
     ['orchestration task-list', 'status', ['orchestration', 'task-list'], []],
     ['orchestration task-update', 'id', ['orchestration', 'task-update'], [['note', 'x']]],
+    [
+      'orchestration send',
+      'item',
+      ['orchestration', 'send'],
+      [
+        ['to', 'bot:x'],
+        ['subject', 's']
+      ]
+    ],
+    [
+      'orchestration send',
+      'item',
+      ['orchestration', 'send'],
+      [
+        ['to', 'bot:x'],
+        ['subject', 's']
+      ],
+      '   '
+    ],
+    [
+      'orchestration send',
+      'run',
+      ['orchestration', 'send'],
+      [
+        ['to', 'bot:x'],
+        ['subject', 's']
+      ]
+    ],
+    [
+      'orchestration send',
+      'thread-id',
+      ['orchestration', 'send'],
+      [
+        ['to', 'bot:x'],
+        ['subject', 's']
+      ]
+    ],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],

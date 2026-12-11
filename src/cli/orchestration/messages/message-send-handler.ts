@@ -8,6 +8,7 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
@@ -63,6 +64,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const chat = getPresentStringFlag(flags, 'chat')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
+    // The same holds for the item, Run and thread selectors: a dropped --item leaves the mail outside the
+    // item's chat (or starts an unlinked follow-up), --run lands it in the caller's Run, and --thread-id
+    // starts a new thread instead of replying in the old one.
+    const item = getPresentNonBlankStringFlag(flags, 'item')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
+    const threadId = getPresentNonBlankStringFlag(flags, 'thread-id')
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {
@@ -117,17 +124,17 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       from,
       to,
       chat,
-      item: getOptionalStringFlag(flags, 'item'),
+      item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...attachedFiles(flags, cwd),
-      run: getOptionalStringFlag(flags, 'run'),
+      run,
       on,
       onClient,
       subject: getRequiredStringFlag(flags, 'subject'),
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
-      threadId: getOptionalStringFlag(flags, 'thread-id'),
+      threadId,
       payload: getOptionalStructuredMessagePayload(flags),
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
