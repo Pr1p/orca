@@ -12,7 +12,10 @@ import { toAiVaultProjectKey } from './ai-vault-project-key'
 type ScopeProjectSetup = Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'path'>
 
 export function deriveAiVaultWorkspaceScopePaths(
-  activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId'> | null,
+  activeWorktree: Pick<
+    Worktree,
+    'id' | 'path' | 'priorWorktreeIds' | 'repoId' | 'taskFolderRoot'
+  > | null,
   liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'repoId'>[] = []
 ): string[] {
   if (!activeWorktree) {
@@ -23,11 +26,16 @@ export function deriveAiVaultWorkspaceScopePaths(
 }
 
 function collectWorkspaceScopePaths(
-  activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId'>,
+  activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId' | 'taskFolderRoot'>,
   liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'repoId'>[]
 ): ScopePathAccumulator {
   const accumulator = createScopePathAccumulator()
   addAiVaultWorkspaceScopePath(accumulator, activeWorktree.path)
+  // Sessions started at the task folder root (outside the member checkout) still
+  // belong to this workspace, so seed the root alongside the checkout path.
+  if (activeWorktree.taskFolderRoot) {
+    addAiVaultWorkspaceScopePath(accumulator, activeWorktree.taskFolderRoot)
+  }
 
   const priorWorktreeIds = activeWorktree.priorWorktreeIds ?? []
   // Built once instead of rescanning every live worktree per prior id.
@@ -52,7 +60,7 @@ function collectWorkspaceScopePaths(
 export function deriveAiVaultScopeSessionPaths(
   activeWorktree: Pick<
     Worktree,
-    'id' | 'path' | 'priorWorktreeIds' | 'projectId' | 'repoId'
+    'id' | 'path' | 'priorWorktreeIds' | 'projectId' | 'repoId' | 'taskFolderRoot'
   > | null,
   liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'projectId' | 'repoId'>[] = [],
   options: {
