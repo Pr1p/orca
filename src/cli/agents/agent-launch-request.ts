@@ -69,6 +69,19 @@ export function parseCliAgent(value: string): TuiAgent {
   return value
 }
 
+/** An explicitly blank prompt must fail: the agent would start with no work to do, as if idle. */
+function readPromptFlag(flags: Flags): string | undefined {
+  const value = flags.get('prompt')
+  rejectValuelessFlag(value, 'prompt')
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  if (!value.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return value
+}
+
 export function readCliAgentLaunch(
   flags: Flags,
   agent: TuiAgent,
@@ -87,8 +100,7 @@ export function readCliAgentLaunch(
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
-  const prompt = flags.get('prompt')
-  rejectValuelessFlag(prompt, 'prompt')
+  const prompt = readPromptFlag(flags)
   const operationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
     : undefined
@@ -99,9 +111,7 @@ export function readCliAgentLaunch(
     agent,
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
-    ...(typeof prompt === 'string' && prompt.trim()
-      ? { prompt: { text: prompt, delivery: 'submit' as const } }
-      : {}),
+    ...(prompt ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
   }
 }
