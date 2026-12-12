@@ -20,8 +20,13 @@ export function formatCompactCount(count: number): string {
   if (count < 1000) {
     return String(count)
   }
+  // Why: 999_500 rounds to 1000 thousand, which the storage breakdown would show as 1000k.
   if (count < 1_000_000) {
-    return `${(count / 1000).toFixed(count >= 10_000 ? 0 : 1)}k`
+    const digits = count >= 10_000 ? 0 : 1
+    const thousands = (count / 1000).toFixed(digits)
+    if (Number(thousands) < 1000) {
+      return `${thousands}k`
+    }
   }
   return `${(count / 1_000_000).toFixed(count >= 10_000_000 ? 0 : 1)}m`
 }
