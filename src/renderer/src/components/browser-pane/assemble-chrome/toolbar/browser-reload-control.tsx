@@ -9,7 +9,16 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
+import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useTranslate } from '@/i18n/use-translate'
+
+export function isMacControlClick(
+  event: Pick<React.MouseEvent, 'ctrlKey' | 'metaKey'>,
+  isMac: boolean
+): boolean {
+  return isMac && event.ctrlKey && !event.metaKey
+}
 
 /** Share left-click reload/right-click hard reload gestures; the caller defines the hard variant. */
 export function BrowserReloadControl({
@@ -52,6 +61,7 @@ export function BrowserReloadControl({
               aria-label={label}
               // Prevent Radix left-click opening so the primary action remains reload and only right-click opens the menu.
               onPointerDown={(e) => {
+                preventSecondaryMenuSelection(e)
                 if (e.button === 0) {
                   e.preventDefault()
                 }
@@ -63,7 +73,12 @@ export function BrowserReloadControl({
                   onPrimary()
                 }
               }}
-              onClick={onPrimary}
+              onClick={(event) => {
+                if (isMacControlClick(event, isMacUserAgent())) {
+                  return
+                }
+                onPrimary()
+              }}
               onContextMenu={(e) => {
                 e.preventDefault()
                 onMenuOpenChange(true)
