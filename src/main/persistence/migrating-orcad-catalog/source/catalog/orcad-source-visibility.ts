@@ -24,6 +24,7 @@ import {
   withoutWslMovedFolderWorkspaces,
   withoutWslMovedRepos
 } from '../../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { withoutWslMovedProjectGroups } from '../../../moving-wsl-projects/quiescence/wsl-move-retained-groups'
 
 export const appUserDataPath = (): string => getAppEnvironment().getPath('userData')
 
@@ -110,22 +111,24 @@ function reposShownWith(allRepos: Repo[], hiddenTargets: ReadonlySet<string>): R
 }
 
 function projectGroupsShownWith(
-  groups: ProjectGroup[],
+  store: Pick<Store, 'getProjectGroups' | 'getRepos' | 'getFolderWorkspaces'>,
   hiddenTargets: ReadonlySet<string>
 ): ProjectGroup[] {
-  if (hiddenTargets.size === 0) {
-    return groups
-  }
-  return groups.filter((group) => !projectGroupBelongsToAnyOrcadSource(group, hiddenTargets))
+  const groups = store.getProjectGroups()
+  const shown =
+    hiddenTargets.size === 0
+      ? groups
+      : groups.filter((group) => !projectGroupBelongsToAnyOrcadSource(group, hiddenTargets))
+  return withoutWslMovedProjectGroups(shown, store.getRepos(), store.getFolderWorkspaces())
 }
 
 /** Keep local groups that merely contain host-owned projects. */
 export function visibleProjectGroups(
-  store: Pick<Store, 'getProjectGroups' | 'getSshTargets'>,
+  store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): ProjectGroup[] {
   const hidden = new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()))
-  return projectGroupsShownWith(store.getProjectGroups(), hidden)
+  return projectGroupsShownWith(store, hidden)
 }
 
 export function visibleFolderWorkspaces(
@@ -234,7 +237,7 @@ export function visibleProjectCatalog(
   )
   const allRepos = store.getRepos()
   const repos = reposShownWith(allRepos, hiddenTargets)
-  const projectGroups = projectGroupsShownWith(store.getProjectGroups(), hiddenTargets)
+  const projectGroups = projectGroupsShownWith(store, hiddenTargets)
   const setups = projectHostSetupsShownWith(
     store.getProjectHostSetups(),
     allRepos,

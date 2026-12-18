@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { onWslMoveJournalChange } from '../cutover-recovery/wsl-move-cutover-journal'
 import { onWslDriveUncConversionJournalChange } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
-import { resolveWslMoveFence, type WslMoveFenceState } from './wsl-move-fence'
+import { resolveWslMoveFence, type WslMoveFenceState, type WslMoveScopeIds } from './wsl-move-fence'
 import { comparableWslPath, isAtOrUnder } from '../manifest-scope/wsl-move-comparable-path'
 import {
   findProjectHostSetup,
@@ -24,7 +24,7 @@ export class WslMoveProjectFencedError extends Error {
   constructor(hostDistro?: string | null) {
     super(
       hostDistro
-        ? `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here.`
+        ? `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here. From the CLI, target that host with --environment wsl:${hostDistro.trim().toLowerCase()}.`
         : 'This project is moving to its WSL host. Try again when the move finishes.'
     )
     this.name = 'WslMoveProjectFencedError'
@@ -157,7 +157,7 @@ export function assertWslMoveProjectWritable(
   ref: WslMoveProjectRef | null
 ): void {
   if (isWslMoveProjectBlocked(store, ref)) {
-    throw new WslMoveProjectFencedError()
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
 }
 
@@ -249,7 +249,7 @@ export function shouldDropWslMoveProjectUpdate(
     return false
   }
   if (!isPassiveWorkspaceUpdate(updates)) {
-    throw new WslMoveProjectFencedError()
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
   return true
 }
@@ -303,9 +303,11 @@ export function assertWslMoveWorkspaceWritable(
   store: ProjectStore | undefined,
   workspaceId: string | null | undefined
 ): void {
-  if (isWslMoveWorkspaceBlocked(store, workspaceId)) {
-    throw new WslMoveProjectFencedError()
+  if (!isWslMoveWorkspaceBlocked(store, workspaceId)) {
+    return
   }
+  const ref = workspaceId ? wslMoveProjectRefForWorkspace(workspaceId) : null
+  throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
 }
 
 type HostedRow = { connectionId?: string | null; executionHostId?: string | null }
@@ -331,6 +333,12 @@ function withoutHidden<T extends HostedRow>(rows: T[], toRef: (row: T) => WslMov
     return rows
   }
   return rows.filter((row) => !isLocalWslMoveRow(row) || !inScope(hidden, toRef(row)))
+}
+
+/** Hidden retained source ids while the journal is readable; null leaves rows and groups unchanged. */
+export function wslMoveHiddenScope(): WslMoveScopeIds | null {
+  const fence = loaded?.view
+  return fence?.readable ? fence.state.hidden : null
 }
 
 /** The distro whose WSL host owns the project, once a move committed it; null otherwise. */
