@@ -117,6 +117,7 @@ export function renderPluginsSettingsSection(
       mounted={view.isSectionMounted('plugins')}
       settings={model.settings}
       updateSettings={model.updateSettingsOrThrow}
+      remoteHostName={getSettingsHostServerName(model, translate)}
     />
   ) : null
 }

@@ -32,6 +32,8 @@ type PluginsSettingsSectionProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
   /** Renders the same content as the app rail's Plugins page instead of a Settings pane. */
   railPage?: { onClose: () => void }
+  /** The Settings host picker's remote host, when plugin management only covers this computer. */
+  remoteHostName?: string | null
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -43,7 +45,8 @@ export function PluginsSettingsSection({
   mounted,
   settings,
   updateSettings,
-  railPage
+  railPage,
+  remoteHostName
 }: PluginsSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const confirmTrust = usePluginInstallTrust(mounted)
@@ -198,10 +201,8 @@ export function PluginsSettingsSection({
   })
   const pluginLogs = usePluginLogs(mounted, mountedRef, plugins)
 
-  const sectionPresentation = getPluginsSectionPresentation(t)
-
   if (!mounted) {
-    return <SettingsSection id="plugins" {...sectionPresentation} />
+    return <SettingsSection id="plugins" {...getPluginsSectionPresentation(t)} />
   }
 
   const removePlugin = plugins.find((plugin) => plugin.pluginKey === removePluginId) ?? null
@@ -351,6 +352,11 @@ export function PluginsSettingsSection({
   )
   const content = (
     <>
+      {remoteHostName ? (
+        <p role="note" className="text-sm text-muted-foreground">
+          {t('plugins.local', 'Local plugins. {{host}} keeps its own.', { host: remoteHostName })}
+        </p>
+      ) : null}
       {featureEnabled && page.openKey !== null ? null : <RequiredPluginWarnings />}
       <PluginSettingsOverview
         featureEnabled={featureEnabled}
