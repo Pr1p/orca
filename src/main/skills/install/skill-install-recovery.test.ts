@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createSkillBundleArchive } from '../bundle-archive/skill-bundle-creation'
+import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
 import { extractSkillPackageArchive } from '../package-archive/skill-package-extraction'
 import {
@@ -9,6 +11,7 @@ import {
   writeSkillStateFile,
   type SkillInstallReceiptV1
 } from '../transaction-state/skill-install-provenance'
+import { installSkillBundle } from './skill-bundle-installation'
 import {
   recoverSkillInstallTransaction,
   skillInstallJournalPath,
@@ -106,6 +109,63 @@ afterEach(async () => {
 })
 
 describe('skill install recovery', () => {
+  it('restores the previous skill and allows retry after cancelling a bundle update', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-skill-bundle-recovery-'))
+    roots.push(root)
+    const sourceDirectory = join(root, 'source')
+    await mkdir(sourceDirectory)
+    const bundle = async (versionId: string) => {
+      await writeFile(
+        join(sourceDirectory, 'SKILL.md'),
+        `---\nname: recovery-skill\ndescription: Recovery\n---\n\n# ${versionId}\n`
+      )
+      const archive = await createSkillBundleArchive({
+        sources: [{ sourceDirectory, id: 'item_1' }],
+        archivePath: join(root, `${versionId}.tar.gz`),
+        packageId: 'package_1',
+        versionId,
+        bundleName: 'team-skills'
+      })
+      return {
+        operationId: versionId,
+        archivePath: archive.archivePath,
+        packageId: archive.manifest.packageId,
+        versionId,
+        bundleDigest: archive.manifest.bundleDigest,
+        selectedSkillIds: ['item_1'],
+        homeDirectory: root,
+        orcaStateDirectory: join(root, 'state'),
+        scope: 'global' as const,
+        hostIdentity: 'test',
+        destinationIdentity: 'global:test',
+        detectedProviders: ['codex']
+      }
+    }
+    await installSkillBundle(await bundle('first'))
+    const update = await bundle('second')
+    const canonicalPath = join(root, '.agents', 'skills', 'recovery-skill')
+    const controller = new AbortController()
+    const cancelled = await installSkillBundle({
+      ...update,
+      signal: controller.signal,
+      filesystem: {
+        ...nativeSkillInstallFilesystem,
+        async rename(source, target) {
+          await nativeSkillInstallFilesystem.rename(source, target)
+          if (source === canonicalPath) {
+            controller.abort()
+          }
+        }
+      }
+    })
+
+    expect(cancelled.status).toBe('cancelled')
+    expect(await readFile(join(canonicalPath, 'SKILL.md'), 'utf8')).toContain('# first')
+    const retry = await installSkillBundle({ ...update, operationId: 'retry' })
+    expect(retry.skills[0].status).toBe('updated')
+    expect(await readFile(join(canonicalPath, 'SKILL.md'), 'utf8')).toContain('# second')
+  })
+
   it('publishes provenance for a placed destination that has no new receipt', async () => {
     const fixture = await interruptedUpdate('canonical-placed')
 

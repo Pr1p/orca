@@ -1,6 +1,11 @@
 import { lstat, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
+import { z } from 'zod'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import {
+  SkillBundleEntrySchema,
+  SkillBundleManifestV1Schema
+} from '../../../shared/skills/packages/skill-bundle-manifest'
 import {
   skillInstallStateKey,
   writeSkillInstallReceipt,
@@ -20,6 +25,7 @@ type InstallJournalPhase =
   | 'complete'
 
 const SKILL_TRANSACTION_JOURNAL_MAX_BYTES = 4 * 1024 * 1024
+const EXTRACTION_PREFIX = '.orca-skill-extract-'
 
 export type SkillInstallJournalV1 = {
   schemaVersion: 1
@@ -43,6 +49,22 @@ export async function skillInstallPathExists(path: string): Promise<boolean> {
   return Boolean(await lstat(path).catch(() => null))
 }
 
+function isBundleSelectionPath(journal: Partial<SkillInstallJournalV1>, parent: string): boolean {
+  const { extractionPath, receipt } = journal
+  if (typeof extractionPath !== 'string') {
+    return false
+  }
+  const rootName = basename(dirname(dirname(extractionPath)))
+  const id = basename(extractionPath)
+  return (
+    rootName.startsWith(EXTRACTION_PREFIX) &&
+    z.regexes.uuid4.test(rootName.slice(EXTRACTION_PREFIX.length)) &&
+    extractionPath === join(parent, rootName, 'selected', id) &&
+    SkillBundleEntrySchema.shape.id.safeParse(id).success &&
+    SkillBundleManifestV1Schema.shape.bundleDigest.safeParse(receipt?.bundleDigest).success
+  )
+}
+
 function isInstallJournal(value: unknown, canonicalPath: string): value is SkillInstallJournalV1 {
   if (!value || typeof value !== 'object') {
     return false
@@ -59,7 +81,8 @@ function isInstallJournal(value: unknown, canonicalPath: string): value is Skill
     journal.operation === 'install' &&
     typeof journal.phase === 'string' &&
     journal.canonicalPath === canonicalPath &&
-    ownedPath(journal.extractionPath, '.orca-skill-extract-') &&
+    (ownedPath(journal.extractionPath, EXTRACTION_PREFIX) ||
+      isBundleSelectionPath(journal, parent)) &&
     ownedPath(journal.stagingPath, `.${name}.orca-staging-`) &&
     ownedPath(journal.backupPath, `.${name}.orca-backup-`) &&
     journal.extractionPath !== journal.stagingPath &&
@@ -116,11 +139,21 @@ export async function skillInstallDestinationMatches(
   }
 }
 
+async function removeStandaloneExtraction(
+  journal: SkillInstallJournalV1,
+  filesystem: SkillInstallFilesystem
+): Promise<void> {
+  // The bundle's extraction journal owns the shared tree and its nested selections.
+  if (dirname(journal.extractionPath) === dirname(journal.canonicalPath)) {
+    await filesystem.remove(journal.extractionPath)
+  }
+}
+
 export async function cleanSkillInstallJournalFiles(
   journal: SkillInstallJournalV1,
   filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem
 ): Promise<void> {
-  await filesystem.remove(journal.extractionPath)
+  await removeStandaloneExtraction(journal, filesystem)
   await removeJournalOwnedSkill(
     journal.stagingPath,
     journal.receipt.packageDigest,
@@ -192,7 +225,7 @@ export async function recoverSkillInstallTransaction(
       throw new Error('skill-install-recovery-conflict')
     }
     await filesystem.rename(journal.backupPath, canonicalPath)
-    await filesystem.remove(journal.extractionPath)
+    await removeStandaloneExtraction(journal, filesystem)
     await filesystem.remove(journal.stagingPath)
     await rm(skillInstallJournalPath(stateDirectory, canonicalPath), { force: true })
     return
