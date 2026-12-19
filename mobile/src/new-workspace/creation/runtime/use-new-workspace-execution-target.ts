@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { translate } from '../../../i18n/mobile-i18n'
 import { defineHostQuery, useHostQuery } from '../../../query/host-query'
@@ -45,6 +45,17 @@ export type WorkspaceAgentDetection = {
   retry: () => void
 }
 
+type SshRequest = { client: RpcClient; targetId: string }
+
+function findPendingConnect(requests: Iterable<SshRequest>, selection: SshRequest | null) {
+  for (const request of requests) {
+    if (request.client === selection?.client && request.targetId === selection.targetId) {
+      return request
+    }
+  }
+  return null
+}
+
 function fallbackSshState(
   targetId: string,
   status: WorkspaceSshRecord['status'],
@@ -68,12 +79,23 @@ export function useNewWorkspaceExecutionTarget(args: {
   connect: () => Promise<void>
 } {
   const { client, hostId, executionHostId, connectionId, visible, repoId, ready = true } = args
-  const [sshState, setSshState] = useState<WorkspaceSshRecord | null>(null)
-  const [connectingTargetId, setConnectingTargetId] = useState<string | null>(null)
+  const selection = useMemo(
+    () => (visible && client && connectionId ? { client, targetId: connectionId } : null),
+    [client, connectionId, visible]
+  )
+  const active = useRef<{ selection: SshRequest; request: SshRequest } | null>(null)
+  // The ref blocks repeat taps synchronously. Render from the snapshot of the same requests.
+  const pendingConnections = useRef(new Set<SshRequest>())
+  const [pending, setPending] = useState<SshRequest[]>([])
+  const [result, setResult] = useState<{ selection: SshRequest; state: WorkspaceSshRecord } | null>(
+    null
+  )
+  const connecting = findPendingConnect(pending, selection)
+  const selectedState = result?.selection === selection ? result.state : null
   const sshGate = deriveWorkspaceSshGate({
     connectionId,
-    state: sshState,
-    connecting: connectingTargetId === connectionId
+    state: connecting ? fallbackSshState(connecting.targetId, 'connecting', null) : selectedState,
+    connecting: !!connecting
   })
   const canDetect = !!hostId && !!client && ready && !sshGate.requiresConnection
   const detection = useHostQuery(
@@ -90,59 +112,73 @@ export function useNewWorkspaceExecutionTarget(args: {
     [detectedAgents]
   )
 
+  // A Connect supersedes the initial read, even for the same target.
+  const settle = useCallback((request: SshRequest, state: WorkspaceSshRecord) => {
+    if (active.current?.request === request) {
+      setResult({ selection: active.current.selection, state })
+    }
+  }, [])
+
   useEffect(() => {
-    if (!visible || !client || !connectionId) {
+    if (!selection) {
+      active.current = null
       return
     }
-    let stale = false
+    // Returning to a target must follow its pending Connect, not freeze on a 'connecting' snapshot.
+    const running = findPendingConnect(pendingConnections.current, selection)
+    active.current = { selection, request: running ?? selection }
+    if (running) {
+      return
+    }
+    const { client, targetId: connectionId } = selection
     void sshRepoStateRead
       .request(client, { targetId: connectionId })
       .then((reply) => {
-        if (stale) {
-          return
-        }
         const state = sshRepoStateRead.interpret(reply)
-        setSshState(state ?? fallbackSshState(connectionId, 'disconnected', null))
+        settle(selection, state ?? fallbackSshState(connectionId, 'disconnected', null))
       })
       .catch((error) => {
-        if (!stale) {
-          setSshState(
-            fallbackSshState(
-              connectionId,
-              'error',
-              error instanceof Error
-                ? error.message
-                : translate(
-                    'newWorkspace.errors.sshStateReadFailed',
-                    'Failed to read SSH connection state.'
-                  )
-            )
+        settle(
+          selection,
+          fallbackSshState(
+            connectionId,
+            'error',
+            error instanceof Error
+              ? error.message
+              : translate(
+                  'newWorkspace.errors.sshStateReadFailed',
+                  'Failed to read SSH connection state.'
+                )
           )
-        }
+        )
       })
-    return () => {
-      stale = true
-    }
-  }, [client, connectionId, visible])
+  }, [selection, settle])
 
   async function connect(): Promise<void> {
-    if (!client || !connectionId) {
+    if (
+      !selection ||
+      active.current?.selection !== selection ||
+      findPendingConnect(pendingConnections.current, selection)
+    ) {
       return
     }
-    setConnectingTargetId(connectionId)
-    setSshState(fallbackSshState(connectionId, 'connecting', null))
+    const request = { ...selection }
+    active.current = { selection, request }
+    pendingConnections.current.add(request)
+    setPending([...pendingConnections.current])
     try {
       const reply = await sshRepoConnectRun.request(
-        client,
-        { targetId: connectionId },
+        request.client,
+        { targetId: request.targetId },
         { timeoutMs: 120_000 }
       )
       const state = sshRepoConnectRun.interpret(reply)
-      setSshState(state ?? fallbackSshState(connectionId, 'connected', null))
+      settle(request, state ?? fallbackSshState(request.targetId, 'connected', null))
     } catch (error) {
-      setSshState(
+      settle(
+        request,
         fallbackSshState(
-          connectionId,
+          request.targetId,
           'error',
           error instanceof Error
             ? error.message
@@ -153,7 +189,8 @@ export function useNewWorkspaceExecutionTarget(args: {
         )
       )
     } finally {
-      setConnectingTargetId((current) => (current === connectionId ? null : current))
+      pendingConnections.current.delete(request)
+      setPending([...pendingConnections.current])
     }
   }
 
