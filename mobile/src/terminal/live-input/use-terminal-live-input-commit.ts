@@ -139,12 +139,12 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
 
   const flushPendingLiveInputBeforeExternalSend = useCallback(
     async (handle: string): Promise<boolean> => {
-      advanceLiveInputInteractionGeneration()
       const pendingHandle = pendingLiveInputHandleRef.current
-      if (pendingHandle && pendingHandle !== handle) {
-        clearPendingLiveInputCommit()
-        return waitForPendingLiveInputFlush()
+      // A clipboard read or upload can finish after another terminal has started accepting input.
+      if (handle !== activeHandleRef.current || (pendingHandle && pendingHandle !== handle)) {
+        return false
       }
+      advanceLiveInputInteractionGeneration()
       // External bytes follow field echo; end the field session so later diffs cannot erase dictation/paste.
       if (pendingHandle === handle) {
         return flushPendingLiveInputText(handle)
@@ -152,8 +152,8 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       return waitForPendingLiveInputFlush()
     },
     [
+      activeHandleRef,
       advanceLiveInputInteractionGeneration,
-      clearPendingLiveInputCommit,
       flushPendingLiveInputText,
       waitForPendingLiveInputFlush
     ]
