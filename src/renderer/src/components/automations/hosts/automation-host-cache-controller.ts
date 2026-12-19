@@ -177,6 +177,7 @@ export function createAutomationHostQueryController(
           cache.evict(key)
         }
       }
+      cache.abandonStaleCatalogRequests()
       scheduler.cancelQueued()
       const manual = applyOptions.force === true
       // Manual refresh bypasses TTL but leaves known failures to their own Retry.

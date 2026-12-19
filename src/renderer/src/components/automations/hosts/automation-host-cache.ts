@@ -45,6 +45,8 @@ export type AutomationHostCache = {
   pendingRequest: (ref: StableAutomationCatalogRef) => Promise<void> | null
   /** Releases the published request for work that was dropped before it was sent. */
   abandonRequest: (fence: AutomationHostRequestFence) => void
+  /** Release reads the current catalog can no longer accept, keeping already loaded rows. */
+  abandonStaleCatalogRequests: () => void
   commit: (fence: AutomationHostRequestFence, input: AutomationHostCommitInput) => boolean
   fail: (fence: AutomationHostRequestFence, error: AutomationHostQueryError) => boolean
   /** Advances the request generation so anything already in flight is discarded. */
@@ -197,6 +199,25 @@ export function createAutomationHostCache(
       // Advance generation even before the request marker is published; merely clearing it could leave stale work marked in flight forever.
       bump(record, true)
       notify()
+    },
+    abandonStaleCatalogRequests: () => {
+      let changed = false
+      for (const record of records.values()) {
+        if (
+          !record.request ||
+          record.catalogGeneration === catalogGenerationOf(record.ref.authority)
+        ) {
+          continue
+        }
+        // The interrupted read may have bypassed a fresh snapshot or an earlier failure on Retry.
+        bump(record, true)
+        record.invalidated = true
+        record.error = null
+        changed = true
+      }
+      if (changed) {
+        notify()
+      }
     },
     commit: (fence, input) =>
       settle(fence, (record) => {
