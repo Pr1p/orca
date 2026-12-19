@@ -52,11 +52,13 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   let hotExit: Promise<void> | undefined
   const prepareHotExit = (event: Event): void => {
-    hotExit = handlePrepareHotExit(event)
+    if (event instanceof CustomEvent && event.detail) {
+      hotExit = handlePrepareHotExit(event)
+    }
   }
   const resumeAfterAbort = (): void => {
     const attempt = hotExit
-    // A native reload can be canceled before hot exit finishes clearing autosave timers.
+    // Wait for pending editor flushes so they cannot clear the timers we restore.
     void attempt?.then(() => {
       if (hotExit === attempt) {
         hotExit = undefined
