@@ -1,0 +1,37 @@
+Mobile New Workspace | simulated RPC transcript
+Windows / React Native Web / headless Chrome
+Seeded desktop and server have the same project ID. The initial target was Build server, branch release.
+server2 is a new client for the same server. The open event is the onCreated callback.
+Only worktree.create arguments, open destinations and warnings are shown. No actual remote worktrees were created.
+
+Tap Create after the server disconnects
+  Before  desktop worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> desktop open
+  After  (no create or open)
+
+Reconnect the same server using a new client, then tap Create
+  Before  desktop worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> desktop open
+  After  server2 worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> runtime:build open
+
+Choose the desktop explicitly while the server is away, then reconnect
+  Before  desktop worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> desktop open
+  After  desktop worktree.create {"repo":"id:app","setupDecision":"inherit","name":"grouper","displayNameKind":"generated","nameWasGenerated":true} -> desktop open
+
+Approve setup while the server is away
+  Before  desktop worktree.create {"repo":"id:app","name":"release","setupDecision":"run","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2","approvedSetupHash":"sample"} -> desktop open
+  After  (no create or open)
+
+Skip setup before creation while the server is away
+  Before  desktop worktree.create {"repo":"id:app","name":"release","setupDecision":"skip","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> desktop open
+  After  (no create or open)
+
+Skip setup after the server created the workspace, then disconnected
+  Before  server worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> desktop open
+  After  server worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> runtime:build open
+
+Request setup on an already-created workspace after the server disconnected
+  Before  server worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> desktop open {"setupNeedsNewerHost":true}
+  After  server worktree.create {"repo":"id:app","name":"release","setupDecision":"inherit","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2"} -> runtime:build open {"text":"Could not start setup."}
+
+Reconnect the same server using a new client while the setup review is open, then approve
+  Before  desktop worktree.create {"repo":"id:app","name":"release","setupDecision":"run","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2","approvedSetupHash":"sample"} -> desktop open
+  After  server2 worktree.create {"repo":"id:app","name":"release","setupDecision":"run","baseBranch":"refs/heads/release","branchNameOverride":"release","branchIntent":"open-existing-v2","approvedSetupHash":"sample"} -> runtime:build open
