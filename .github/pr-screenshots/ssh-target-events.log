@@ -1,0 +1,131 @@
+Mobile New workspace | simulated SSH request order
+React Native Web, headless Chromium on Windows. Fixture projects and RPC responses.
+The native drawer shell and unrelated services are stubbed. Only SSH, agent detection and creation events are shown.
+For each run the Connect request is held. In the last case the initial state read is held until Connect succeeds.
+No physical phone, live SSH connection or repository mutation.
+
+### Project switch, A connects
+
+Before
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- connected
+  UI after delayed reply     Beacon | Build B | Disconnected | Connect target first | Connect target
+
+After
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- connected
+  UI after delayed reply     Beacon | Build B | Connected | Blank terminal | Create
+  req16  -> worktree.create  id:repo-bravo
+  onCreated  repo-bravo
+
+### Project switch, A fails
+
+Before
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- rejected
+  UI after delayed reply     Beacon | Build B | Disconnected | Connect target first | Connect target
+
+After
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- rejected
+  UI after delayed reply     Beacon | Build B | Connected | Blank terminal | Create
+  req16  -> worktree.create  id:repo-bravo
+  onCreated  repo-bravo
+
+### Run on switch, A connects
+
+Before
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- connected
+  UI after delayed reply     Beacon | Build B | Disconnected | Connect target first | Connect target
+
+After
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- connected
+  UI after delayed reply     Beacon | Build B | Connected | Blank terminal | Create
+  req16  -> worktree.create  id:repo-bravo
+  onCreated  repo-bravo
+
+### Run on switch, A fails
+
+Before
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- rejected
+  UI after delayed reply     Beacon | Build B | Disconnected | Connect target first | Connect target
+
+After
+  req8   -> ssh.getState  alpha
+  req8   <- disconnected
+  req10  -> ssh.connect  alpha
+  req11  -> ssh.getState  bravo
+  req11  <- connected
+  req13  -> preflight.detectRemoteAgents  bravo
+  UI before delayed reply    Beacon | Build B | Connected | Blank terminal | Create
+  req10  <- rejected
+  UI after delayed reply     Beacon | Build B | Connected | Blank terminal | Create
+  req16  -> worktree.create  id:repo-bravo
+  onCreated  repo-bravo
+
+### Same target, initial read returns last
+
+Before
+  req8   -> ssh.getState  alpha
+  req10  -> ssh.connect  alpha
+  req10  <- connected
+  req11  -> preflight.detectRemoteAgents  alpha
+  UI before delayed reply    Atlas | Build A | Connected | Blank terminal | Create
+  req8   <- disconnected
+  UI after delayed reply     Atlas | Build A | Disconnected | Connect target first | Connect target
+
+After
+  req8   -> ssh.getState  alpha
+  req10  -> ssh.connect  alpha
+  req10  <- connected
+  req11  -> preflight.detectRemoteAgents  alpha
+  UI before delayed reply    Atlas | Build A | Connected | Blank terminal | Create
+  req8   <- disconnected
+  UI after delayed reply     Atlas | Build A | Connected | Blank terminal | Create
+  req14  -> worktree.create  id:repo-alpha
+  onCreated  repo-alpha
