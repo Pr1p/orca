@@ -63,11 +63,10 @@ export function getRecipeStepFailure(
   if (result.timedOut) {
     return ephemeralVmTimeoutFailure(mode, getEphemeralVmRecipeTimeoutSeconds(recipe, mode) ?? 0)
   }
-  // If creation finished during cancellation, cleanup still needs the returned VM details.
-  if (mode === 'create' && result.aborted && (result.exitCode !== 0 || !result.stdout.trim())) {
-    return ephemeralVmFailure('provisionCancelled')
-  }
   if (result.exitCode !== 0) {
+    if (mode === 'create' && result.aborted) {
+      return ephemeralVmFailure('provisionCancelled')
+    }
     return ephemeralVmExitFailure(mode === 'create' ? 'recipe' : mode, result.exitCode)
   }
   return null
