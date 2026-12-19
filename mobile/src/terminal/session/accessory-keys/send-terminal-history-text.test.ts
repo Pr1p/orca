@@ -65,7 +65,7 @@ describe('sendTerminalHistoryText', () => {
     for (const mode of [false, 'unknown'] as const) {
       const { controller, pasted, toasts } = makeController({ bracketedPasteMode: mode })
       expect(isActiveTerminalBracketedPaste(controller)).toBe(false)
-      expect(sendTerminalHistoryText(controller, text)).toBe(false)
+      expect(sendTerminalHistoryText(controller, text, { targetHandle: 'term-1' })).toBe(false)
       expect(pasted).toEqual([])
       expect(toasts).toHaveLength(1)
     }
@@ -74,7 +74,9 @@ describe('sendTerminalHistoryText', () => {
   it('sends multiline text when bracketed paste is confirmed true', () => {
     const { controller, pasted, toasts } = makeController({ bracketedPasteMode: true })
     expect(isActiveTerminalBracketedPaste(controller)).toBe(true)
-    expect(sendTerminalHistoryText(controller, 'echo 1\necho 2')).toBe(true)
+    expect(sendTerminalHistoryText(controller, 'echo 1\necho 2', { targetHandle: 'term-1' })).toBe(
+      true
+    )
     expect(pasted).toEqual(['echo 1\necho 2'])
     expect(toasts).toEqual([])
   })
@@ -88,7 +90,8 @@ describe('sendTerminalHistoryText', () => {
       // Confirmation for a different handle is rejected.
       expect(
         sendTerminalHistoryText(controller, 'echo 1\necho 2', {
-          confirmedUnbracketedHandle: 'term-other'
+          targetHandle: 'term-other',
+          confirmedUnbracketed: true
         })
       ).toBe(false)
       expect(pasted).toEqual([])
@@ -97,7 +100,8 @@ describe('sendTerminalHistoryText', () => {
       // Confirmation matching the active handle sends the exact text.
       expect(
         sendTerminalHistoryText(controller, 'echo 1\necho 2', {
-          confirmedUnbracketedHandle: 'term-1'
+          targetHandle: 'term-1',
+          confirmedUnbracketed: true
         })
       ).toBe(true)
       expect(pasted).toEqual(['echo 1\necho 2'])
@@ -107,7 +111,9 @@ describe('sendTerminalHistoryText', () => {
   it('sends single-line text without confirmation even when bracketed paste is false or unknown', () => {
     for (const mode of [false, 'unknown'] as const) {
       const { controller, pasted, toasts } = makeController({ bracketedPasteMode: mode })
-      expect(sendTerminalHistoryText(controller, 'git status')).toBe(true)
+      expect(sendTerminalHistoryText(controller, 'git status', { targetHandle: 'term-1' })).toBe(
+        true
+      )
       expect(pasted).toEqual(['git status'])
       expect(toasts).toEqual([])
     }
@@ -120,7 +126,8 @@ describe('sendTerminalHistoryText', () => {
     })
     expect(
       sendTerminalHistoryText(controller, 'echo 1\necho 2', {
-        confirmedUnbracketedHandle: 'term-1'
+        targetHandle: 'term-1',
+        confirmedUnbracketed: true
       })
     ).toBe(false)
     expect(pasted).toEqual([])

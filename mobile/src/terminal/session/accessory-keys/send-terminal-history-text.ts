@@ -2,8 +2,9 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 
 export type TerminalHistorySendOptions = {
-  /** Handle the user explicitly confirmed unbracketed multiline replay for; a switch revokes it. */
-  readonly confirmedUnbracketedHandle?: string | null
+  /** The terminal selected when the user picked the entry, before review or drawer dismissal. */
+  readonly targetHandle: string
+  readonly confirmedUnbracketed?: true
 }
 
 export type TerminalHistorySendController = Pick<
@@ -44,19 +45,23 @@ export function requiresUnbracketedMultilineConfirm(
 export function sendTerminalHistoryText(
   controller: TerminalHistorySendController,
   text: string,
-  options?: TerminalHistorySendOptions
+  options: TerminalHistorySendOptions
 ): boolean {
   // The connection can drop between picking an entry and the sheet finishing its close.
   if (!controller.canSend) {
     controller.showToast(translate('session.useTerminalPaste.pasteFailed', 'Paste failed'), 1500)
     return false
   }
-  const confirmedForActiveHandle =
-    controller.activeHandle !== null &&
-    options?.confirmedUnbracketedHandle === controller.activeHandle
+  if (options.targetHandle !== controller.activeHandle) {
+    controller.showToast(
+      translate('session.useTerminalPaste.terminalChanged', 'Paste canceled (terminal changed)'),
+      1500
+    )
+    return false
+  }
   // Defense in depth: never send unconfirmed line breaks if bracketed paste is off, unknown, or changed mid-close.
   if (
-    !confirmedForActiveHandle &&
+    !options.confirmedUnbracketed &&
     requiresUnbracketedMultilineConfirm(text, isActiveTerminalBracketedPaste(controller))
   ) {
     controller.showToast(

@@ -27,14 +27,8 @@ import {
   type TerminalHistorySendOptions
 } from './send-terminal-history-text'
 
-type QueuedHistorySend = {
+type HistoryPick = TerminalHistorySendOptions & {
   readonly text: string
-  readonly confirmedUnbracketedHandle?: string | null
-}
-
-type PendingMultilineReview = {
-  readonly text: string
-  readonly handle: string | null
 }
 
 /** Past dictation and sent chat messages; a tap sends one to the terminal as a paste. */
@@ -53,11 +47,11 @@ export function MobileTerminalHistorySheet({
   /** Read on tap (not render) so ref-backed PTY modes are always current and React Compiler safe. */
   isBracketedPaste: () => boolean
   onClose: () => void
-  onSend: (text: string, options?: TerminalHistorySendOptions) => void
+  onSend: (text: string, options: TerminalHistorySendOptions) => void
 }) {
   const t = useMobileTranslation()
-  const sendAfterCloseRef = useRef<QueuedHistorySend | null>(null)
-  const [pendingMultiline, setPendingMultiline] = useState<PendingMultilineReview | null>(null)
+  const sendAfterCloseRef = useRef<HistoryPick | null>(null)
+  const [pendingMultiline, setPendingMultiline] = useState<HistoryPick | null>(null)
   const [wasVisible, setWasVisible] = useState(visible)
   // Reopening mid-close must land on the History list rather than a previous confirm view.
   if (visible !== wasVisible) {
@@ -79,9 +73,8 @@ export function MobileTerminalHistorySheet({
         sendAfterCloseRef.current = null
         setPendingMultiline(null)
         if (pending !== null) {
-          onSend(pending.text, {
-            confirmedUnbracketedHandle: pending.confirmedUnbracketedHandle
-          })
+          const { text, ...options } = pending
+          onSend(text, options)
         }
       }}
       dragContentToDismiss
@@ -93,15 +86,16 @@ export function MobileTerminalHistorySheet({
         canSend={canSend}
         pendingMultiline={pendingMultiline?.text ?? null}
         onPick={(text) => {
-          if (!canSend) {
+          if (!canSend || activeHandle === null) {
             return
           }
+          const pick = { text, targetHandle: activeHandle }
           if (requiresUnbracketedMultilineConfirm(text, isBracketedPaste())) {
             sendAfterCloseRef.current = null
-            setPendingMultiline({ text, handle: activeHandle })
+            setPendingMultiline(pick)
             return
           }
-          sendAfterCloseRef.current = { text }
+          sendAfterCloseRef.current = pick
           onClose()
         }}
         onCancelMultiline={() => {
@@ -112,10 +106,7 @@ export function MobileTerminalHistorySheet({
           if (!canSend || pendingMultiline === null) {
             return
           }
-          sendAfterCloseRef.current = {
-            text: pendingMultiline.text,
-            confirmedUnbracketedHandle: pendingMultiline.handle
-          }
+          sendAfterCloseRef.current = { ...pendingMultiline, confirmedUnbracketed: true }
           onClose()
         }}
       />

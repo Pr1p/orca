@@ -7,7 +7,8 @@ import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
 import {
   isActiveTerminalBracketedPaste,
   sendTerminalHistoryText,
-  type TerminalHistorySendController
+  type TerminalHistorySendController,
+  type TerminalHistorySendOptions
 } from './send-terminal-history-text'
 
 let mockEntries: TerminalInputHistoryEntry[] = []
@@ -132,15 +133,15 @@ function textContent(renderer: ReactTestRenderer): string[] {
     .map((node) => node.children.map((child) => (typeof child === 'string' ? child : '')).join(''))
 }
 
-function renderSheet(controller: TerminalHistorySendController) {
+function renderSheet(initial: TerminalHistorySendController) {
   const onClose = vi.fn()
-  const propsFor = (visible: boolean) => ({
+  const propsFor = (visible: boolean, controller = initial) => ({
     visible,
     activeHandle: controller.activeHandle,
     canSend: controller.canSend,
     isBracketedPaste: () => isActiveTerminalBracketedPaste(controller),
     onClose,
-    onSend: (text: string, options?: { readonly confirmedUnbracketedHandle?: string | null }) =>
+    onSend: (text: string, options: TerminalHistorySendOptions) =>
       sendTerminalHistoryText(controller, text, options)
   })
   act(() => {
@@ -149,8 +150,10 @@ function renderSheet(controller: TerminalHistorySendController) {
   return {
     renderer: tree!,
     onClose,
-    rerender: (visible: boolean) =>
-      act(() => tree!.update(createElement(MobileTerminalHistorySheet, propsFor(visible))))
+    rerender: (visible: boolean, controller = initial) =>
+      act(() =>
+        tree!.update(createElement(MobileTerminalHistorySheet, propsFor(visible, controller)))
+      )
   }
 }
 
@@ -188,6 +191,47 @@ describe('MobileTerminalHistorySheet unbracketed multiline guard', () => {
       expect(pasted).toEqual([entryText])
     }
   )
+
+  it('does not send a reviewed entry to a replacement terminal even if it supports bracketed paste', () => {
+    mockEntries = [{ id: '1', text: 'echo 1\necho 2', source: 'chat', at: 1_700_000_000_000 }]
+    const first = makeController(false)
+    const next = makeController(true, 'term-2')
+    const { renderer, rerender } = renderSheet(first.controller)
+    act(() => renderer.root.findAll((node) => String(node.type) === 'ListRow')[0].props.onPress())
+
+    // The host closes the selected terminal while the confirmation is still open.
+    rerender(true, next.controller)
+    act(() =>
+      renderer.root.find((node) => String(node.type) === 'SheetPrimaryButton').props.onPress()
+    )
+    rerender(false, next.controller)
+    act(() => drawerProps(renderer).onAfterClose())
+    expect(first.pasted).toEqual([])
+    expect(next.pasted).toEqual([])
+    expect(next.toasts).toHaveLength(1)
+  })
+
+  it('cancels a one-tap entry if the terminal changes mid-close and accepts a fresh pick', () => {
+    mockEntries = [{ id: '1', text: 'git status', source: 'dictation', at: 1_700_000_000_000 }]
+    const first = makeController(false)
+    const next = makeController(false, 'term-2')
+    const { renderer, rerender } = renderSheet(first.controller)
+    const pick = () =>
+      renderer.root.findAll((node) => String(node.type) === 'ListRow')[0].props.onPress()
+    act(pick)
+    rerender(false)
+    rerender(false, next.controller)
+    act(() => drawerProps(renderer).onAfterClose())
+    expect(first.pasted).toEqual([])
+    expect(next.pasted).toEqual([])
+    expect(next.toasts).toHaveLength(1)
+
+    rerender(true, next.controller)
+    act(pick)
+    rerender(false, next.controller)
+    act(() => drawerProps(renderer).onAfterClose())
+    expect(next.pasted).toEqual(['git status'])
+  })
 
   it('cancels without sending on dismiss and resets stale confirm state when reopened mid-close', () => {
     mockEntries = [{ id: '1', text: 'echo 1\necho 2', source: 'chat', at: 1_700_000_000_000 }]
