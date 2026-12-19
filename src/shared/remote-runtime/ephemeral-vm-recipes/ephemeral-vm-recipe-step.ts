@@ -10,6 +10,7 @@ import { runRecipeCommand, type ProcessRunResult } from './ephemeral-vm-recipe-p
 import { getEphemeralVmRecipeResultSchemaVersion } from './ephemeral-vm-recipe-checkout-mode'
 import {
   ephemeralVmExitFailure,
+  ephemeralVmFailure,
   ephemeralVmTimeoutFailure,
   type EphemeralVmFailure
 } from './ephemeral-vm-failure-copy'
@@ -61,6 +62,10 @@ export function getRecipeStepFailure(
 ): EphemeralVmFailure | null {
   if (result.timedOut) {
     return ephemeralVmTimeoutFailure(mode, getEphemeralVmRecipeTimeoutSeconds(recipe, mode) ?? 0)
+  }
+  // If creation finished during cancellation, cleanup still needs the returned VM details.
+  if (mode === 'create' && result.aborted && (result.exitCode !== 0 || !result.stdout.trim())) {
+    return ephemeralVmFailure('provisionCancelled')
   }
   if (result.exitCode !== 0) {
     return ephemeralVmExitFailure(mode === 'create' ? 'recipe' : mode, result.exitCode)
