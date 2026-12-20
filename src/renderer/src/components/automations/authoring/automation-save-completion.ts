@@ -16,7 +16,6 @@ export async function completeAutomationSave(
     editingRowKey,
     setAutomations,
     setDraft,
-    setSelectedAutomationRunPageId,
     setSelectedRowKey,
     selectAutomationId,
     setCreateOpen
@@ -33,11 +32,11 @@ export async function completeAutomationSave(
   })
   setDraft((current) => ({ ...current, name: '', prompt: '' }))
   await pageRefresh.refresh()
-  if (editingAutomationId !== null && editingRowKey && !moveTarget) {
-    setSelectedAutomationRunPageId(null)
+  selectAutomationId(automation.id)
+  // Selecting by ID clears the row key. Restore it last so another host's copy cannot win.
+  if (editingAutomationId === automation.id && editingRowKey && !moveTarget) {
     setSelectedRowKey(editingRowKey)
   }
-  selectAutomationId(automation.id)
   setCreateOpen(false)
   if (editingAutomationId === null) {
     useAppStore.getState().recordFeatureInteraction('automation-created')
