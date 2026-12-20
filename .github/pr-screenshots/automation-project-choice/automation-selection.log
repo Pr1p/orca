@@ -1,0 +1,19 @@
+Create automation | Seeded editor in headless Chromium on Windows
+Desktop API responses were simulated. Create requests were intercepted before dispatch.
+No automation was scheduled.
+
+Choose Payments API and Release during worktree listing
+Before | {"method":"automation.create","repo":"id:site","workspace":"id:site::/projects/site","runContext":{"hostId":"local","path":"/projects/site"}}
+After | {"method":"automation.create","repo":"id:api","workspace":"id:api::/projects/api-release","runContext":{"hostId":"local","path":"/projects/api"}}
+
+Choose Payments API during project registration
+Before | {"method":"automation.create","repo":"id:site","workspace":"id:site::/projects/site","runContext":{"hostId":"local","path":"/projects/site"}}
+After | {"method":"automation.create","repo":"id:api","workspace":"id:api::/projects/api","runContext":{"hostId":"local","path":"/projects/api"}}
+
+Re-select Documentation during worktree listing
+Before | {"method":"automation.create","repo":"id:site","workspace":"id:site::/projects/site","runContext":{"hostId":"local","path":"/projects/site"}}
+After | {"method":"automation.create","repo":"id:docs","workspace":"id:docs::/projects/docs","runContext":{"hostId":"local","path":"/projects/docs"}}
+
+Make no further selection during worktree listing
+Before | {"method":"automation.create","repo":"id:site","workspace":"id:site::/projects/site","runContext":{"hostId":"local","path":"/projects/site"}}
+After | {"method":"automation.create","repo":"id:site","workspace":"id:site::/projects/site","runContext":{"hostId":"local","path":"/projects/site"}}
