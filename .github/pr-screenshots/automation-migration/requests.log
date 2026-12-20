@@ -1,0 +1,41 @@
+Automations | Windows, headless Chromium, 1280 x 900
+Seeded data and stubbed RPC endpoints. No server was contacted.
+
+before / fetch
+While waiting    {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+After completion {"editorOpen":false,"name":"","prompt":"","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+before / control
+After completion {"editorOpen":false,"name":"","prompt":"","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+before / list
+While waiting    {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+After completion {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+
+before / create
+While waiting    {"editorOpen":true,"name":"Nightly report","prompt":"Summarize recent builds","saving":true,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"}]}
+After completion {"editorOpen":false,"name":"","prompt":"","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+before / refresh
+While waiting    {"editorOpen":true,"name":"Nightly report","prompt":"Summarize recent builds","saving":true,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+After completion {"editorOpen":false,"name":"Nightly report","prompt":"Summarize recent builds","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+after / fetch
+While waiting    {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+After completion {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+Save Changes     {"editorOpen":false,"name":"","prompt":"","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+after / control
+After completion {"editorOpen":false,"name":"","prompt":"","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+after / list
+While waiting    {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+After completion {"editorOpen":true,"name":"Keep my new weekly report","prompt":"Summarize recent builds and flag failed jobs","saving":false,"writes":[]}
+
+after / create
+While waiting    {"editorOpen":true,"name":"Nightly report","prompt":"Summarize recent builds","saving":true,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"}]}
+After completion {"editorOpen":false,"name":"","prompt":"","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+
+after / refresh
+While waiting    {"editorOpen":true,"name":"Nightly report","prompt":"Summarize recent builds","saving":true,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
+After completion {"editorOpen":false,"name":"Nightly report","prompt":"Summarize recent builds","saving":false,"writes":[{"endpoint":"server","method":"automation.create","name":"Nightly report","prompt":"Summarize recent builds","enabled":false,"rrule":"FREQ=DAILY;BYHOUR=9;BYMINUTE=0","timezone":"UTC","repo":"id:repo-1","target":"runtime:server"},{"endpoint":"desktop","method":"automation.delete","source":"report","owner":{"kind":"ssh","targetId":"build","targetGeneration":1}}]}
