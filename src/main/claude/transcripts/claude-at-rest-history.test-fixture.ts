@@ -101,6 +101,8 @@ export async function setupClaudeAtRestHarness(
     writeTranscript?: boolean
     transcriptHome?: string
     transcriptCwd?: string
+    transcriptBucket?: string
+    admittedHome?: string
     launchDirectory?: string
     unpinned?: boolean
     withRunningTurn?: boolean
@@ -115,7 +117,7 @@ export async function setupClaudeAtRestHarness(
   const bucketDir = join(
     options.transcriptHome ?? configDir,
     'projects',
-    encodeClaudeProjectPath(options.transcriptCwd ?? launchDirectory)
+    options.transcriptBucket ?? encodeClaudeProjectPath(options.transcriptCwd ?? launchDirectory)
   )
   const transcriptPath = join(bucketDir, `${TEST_PROVIDER}.jsonl`)
   if (options.writeTranscript !== false) {
@@ -129,7 +131,7 @@ export async function setupClaudeAtRestHarness(
     sessionId: options.sessionId ?? 'claude-at-rest-chat',
     location: { ...base.location, workspaceId: composeWorktreeId('repo', launchDirectory) },
     launchDirectory: options.unpinned ? undefined : launchDirectory,
-    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: options.admittedHome ?? configDir },
     ...(options.rewind ? { rewind: options.rewind } : {}),
     lease: {
       ...base.lease,

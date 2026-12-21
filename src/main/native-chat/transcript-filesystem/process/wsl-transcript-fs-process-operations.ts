@@ -31,6 +31,15 @@ export class WslTranscriptFsProcessOperations {
         return true
       case 'stat':
         return stat(request.path)
+      case 'statProof': {
+        const info = await stat(request.path, { bigint: true })
+        return {
+          isFile: info.isFile(),
+          size: info.size,
+          mtimeNs: info.mtimeNs,
+          ino: info.ino
+        }
+      }
       case 'lstat':
         return lstat(request.path)
       case 'readdir':

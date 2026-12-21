@@ -2,7 +2,15 @@ import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { open } from 'node:fs/promises'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import {
+  closeTranscriptHandle,
+  openTranscriptFile,
+  readTranscriptFile,
+  transcriptFileStat,
+  type TranscriptFileHandle
+} from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { parseSshTranscriptPath } from '../../native-chat/transcript-filesystem/ssh-transcript-path'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 // Read backward to the saved leaf so catch-up costs only the appended stretch, not the whole conversation.
@@ -43,16 +51,29 @@ export async function readClaudeTranscriptTail(input: {
   if (strictSuffix && detachedReads >= 4) {
     throw new Error('Claude transcript reads stalled')
   }
-  const opening = open(input.filePath, 'r')
+  const opening = openTranscriptFile(input.filePath, 'exact', signal)
   let pending: Promise<unknown> = opening
+  let handle: TranscriptFileHandle | undefined
+  const opened = opening.then(
+    (value) => {
+      handle = value
+      return value
+    },
+    () => undefined
+  )
   const wait = <T>(op: Promise<T>) => {
     pending = op
     return waitForPromiseWithSignal(op, signal)
   }
   try {
-    const handle = await wait(opening)
+    const current = await wait(opening)
+    handle = current
     input.check()
-    const { size } = await wait(handle.stat())
+    // A UNC 9P touch can boot a stopped distro: WSL/SSH paths stat and read through the transcript gate.
+    const { size } =
+      !isWslUncPath(input.filePath) && !parseSshTranscriptPath(input.filePath) && 'stat' in current
+        ? await wait(current.stat())
+        : await wait(transcriptFileStat(input.filePath, 'exact', signal))
     input.check()
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
@@ -123,7 +144,9 @@ export async function readClaudeTranscriptTail(input: {
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
       const chunk = Buffer.alloc(length)
-      await wait(handle.read(chunk, 0, length, position))
+      await wait(
+        readTranscriptFile(current, input.filePath, chunk, 0, length, position, 'exact', signal)
+      )
       input.check()
       let end = length
       for (let index = length - 1; index >= 0; index -= 1) {
@@ -171,7 +194,12 @@ export async function readClaudeTranscriptTail(input: {
     input.onLeafAbsent?.()
     return null
   } finally {
-    const close = () => opening.then((handle) => handle.close())
+    const close = async () => {
+      await opened
+      if (handle) {
+        await closeTranscriptHandle(handle, input.filePath)
+      }
+    }
     if (signal?.aborted) {
       detachedReads++
       const release = () => {

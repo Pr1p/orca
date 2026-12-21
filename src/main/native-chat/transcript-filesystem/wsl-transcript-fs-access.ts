@@ -9,12 +9,11 @@ import {
   closeWslTranscriptFsProcess,
   isWslTranscriptFsProcessHandle,
   openWslTranscriptFsProcess,
-  readWslTranscriptFsProcess,
-  runWslTranscriptFsProcess
+  readWslTranscriptFsProcess
 } from './process/wsl-transcript-fs-process-dispatch'
 import type { WslTranscriptFsProcessHandle } from './process/wsl-transcript-fs-process-slot'
-import type { WslTranscriptFsReusableProcessCall } from './process/wsl-transcript-fs-process-protocol'
 import { wslTranscriptFsLaneKey } from './wsl-transcript-fs-route'
+import { runReusableFsOperation } from './wsl-transcript-fs-reusable-operation'
 import { admitWslTranscriptPath } from './wsl-transcript-running-admission'
 import {
   readSshTranscript,
@@ -30,36 +29,15 @@ export const WSL_TRANSCRIPT_READ_CHUNK_BYTES = 1024 * 1024
 
 export type TranscriptFileHandle = FileHandle | WslTranscriptFsProcessHandle | SshTranscriptHandle
 export type TranscriptFileStats = Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs' | 'dev' | 'ino'>
+export type TranscriptFileProofStats = {
+  isFile: boolean
+  size: bigint
+  mtimeNs: bigint
+  ino: bigint
+}
 
 function isSshTranscriptHandle(handle: TranscriptFileHandle): handle is SshTranscriptHandle {
   return 'sshTranscript' in handle
-}
-
-// One request defines both route/dedup identity and child operation, preventing mismatches.
-function runReusableFsOperation<T>(
-  request: WslTranscriptFsReusableProcessCall,
-  priority: WslTranscriptFsTaskPriority,
-  signal: AbortSignal | undefined,
-  localTask: () => Promise<T>
-): Promise<T> {
-  abort.throwIfSignalAborted(signal)
-  const pending = isWslUncPath(request.path)
-    ? admitWslTranscriptPath(request.path).then(() =>
-        runWslTranscriptFsTask(
-          { operation: request.operation, path: request.path, priority, signal },
-          async (taskSignal) => {
-            // Queued work runs later: ask again right before the touch.
-            await abort.waitForPromiseWithSignal(admitWslTranscriptPath(request.path), taskSignal)
-            return runWslTranscriptFsProcess<T>(
-              request,
-              taskSignal,
-              wslTranscriptFsLaneKey(request.path, priority)
-            )
-          }
-        )
-      )
-    : localTask()
-  return abort.waitForPromiseWithSignal(pending, signal)
 }
 
 export function wslGatedAccess(
@@ -79,6 +57,22 @@ export function wslGatedStat(
   signal?: AbortSignal
 ): Promise<Stats> {
   return runReusableFsOperation({ operation: 'stat', path }, priority, signal, () => stat(path))
+}
+
+export function transcriptFileProofStat(
+  path: string,
+  priority: WslTranscriptFsTaskPriority,
+  signal?: AbortSignal
+): Promise<TranscriptFileProofStats> {
+  return runReusableFsOperation({ operation: 'statProof', path }, priority, signal, async () => {
+    const info = await stat(path, { bigint: true })
+    return {
+      isFile: info.isFile(),
+      size: info.size,
+      mtimeNs: info.mtimeNs,
+      ino: info.ino
+    }
+  })
 }
 
 export function transcriptFileStat(

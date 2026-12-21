@@ -4,7 +4,9 @@
 import { stat } from 'node:fs/promises'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/session-path-absence'
+import { transcriptFileProofStat } from '../../transcript-filesystem/wsl-transcript-fs-access'
 
 export const AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES = 256
 export const AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS = 30_000
@@ -166,10 +168,28 @@ export function createAtRestHistorySourceCache(options?: {
   ): Promise<AtRestHistoryStatResult> => {
     signal?.throwIfAborted()
     assertCurrent?.()
-    let info
+    let isFile = false
+    let size = 0n
+    let mtimeNs = 0n
+    let ino = 0n
     try {
-      const pending = stat(transcriptPath, { bigint: true })
-      info = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
+      // A UNC 9P touch can boot a stopped distro; route WSL paths through the transcript gate while
+      // keeping bigint inode/timestamp precision so cached proofs stay comparable.
+      if (isWslUncPath(transcriptPath)) {
+        const pending = transcriptFileProofStat(transcriptPath, 'exact', signal)
+        const proof = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
+        isFile = proof.isFile
+        size = proof.size
+        mtimeNs = proof.mtimeNs
+        ino = proof.ino
+      } else {
+        const pending = stat(transcriptPath, { bigint: true })
+        const info = signal ? await waitForPromiseWithSignal(pending, signal) : await pending
+        isFile = info.isFile()
+        size = info.size
+        mtimeNs = info.mtimeNs
+        ino = info.ino
+      }
     } catch (error) {
       signal?.throwIfAborted()
       return isMissingTranscriptPathError(error)
@@ -178,14 +198,14 @@ export function createAtRestHistorySourceCache(options?: {
     }
     signal?.throwIfAborted()
     assertCurrent?.()
-    if (!info.isFile()) {
+    if (!isFile) {
       return { kind: 'unavailable', error: new Error('transcript-not-regular-file') }
     }
-    const size = Number(info.size)
-    const mtimeMs = Number(info.mtimeNs) / 1_000_000
+    const bytes = Number(size)
+    const mtimeMs = Number(mtimeNs) / 1_000_000
     return {
       kind: 'found',
-      proof: { transcriptPath, size, mtimeMs, ino: info.ino, stamp: `${mtimeMs}:${size}` }
+      proof: { transcriptPath, size: bytes, mtimeMs, ino, stamp: `${mtimeMs}:${bytes}` }
     }
   }
 
