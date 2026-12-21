@@ -1,39 +1,32 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/admission'
-import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { formatLarkListedMessage } from './lark-message-text'
+import { formatLarkAttachmentStub, listLarkMessageAttachments } from './lark-attachments'
+import {
+  clipTopicText,
+  extractCardTitle,
+  formatLarkListedMessage,
+  TOPIC_HISTORY_MAX_MESSAGE_CHARS
+} from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
+import {
+  buildTopicContextItems,
+  fetchTopicMergeForwards,
+  type LarkTopicAttachmentRef,
+  type PreparedTopicHistoryEntry
+} from './lark-topic-attachments'
 
+export { clipTopicText, extractCardTitle, TOPIC_HISTORY_MAX_MESSAGE_CHARS }
 export const TOPIC_HISTORY_MAX_MESSAGES = 20
 export const TOPIC_HISTORY_TIMEOUT_MS = 2_000
-export const TOPIC_HISTORY_MAX_MESSAGE_CHARS = 2_000
 const PAGE_SIZE = 50
 const MAX_SENT_REPLIES = 500
 const MAX_MEMBER_PAGES = 5
 
 const sentReplies = new Map<string, string>()
 const chatMembers = new Map<string, Promise<Map<string, string>>>()
-
-export const clipTopicText = (
-  text: string,
-  maxChars = TOPIC_HISTORY_MAX_MESSAGE_CHARS,
-  suffix = '…'
-): string => {
-  const s = text.trim()
-  if (s.length <= maxChars) {
-    return s
-  }
-  let end = Math.max(0, maxChars - suffix.length)
-  const code = end > 0 ? s.charCodeAt(end - 1) : 0
-  if (code >= 0xd800 && code <= 0xdbff) {
-    end -= 1
-  }
-  return `${s.slice(0, end).trimEnd()}${suffix}`
-}
 
 export function recordLarkSentReply(messageId: string | undefined, text: string): void {
   const clipped = messageId ? clipTopicText(text) : ''
@@ -111,7 +104,15 @@ function loadChatMembers(
 }
 
 export type LarkTopicHistoryResult =
-  | { status: 'ok'; items: ConnectorContextItem[]; senderName?: string }
+  | {
+      status: 'ok'
+      items: ConnectorContextItem[]
+      senderName?: string
+      plainTexts?: ReadonlyMap<number, string>
+      attachments?: readonly LarkTopicAttachmentRef[]
+      pinnedRootItemIndex?: number
+      skippedDisallowedAttachments?: boolean
+    }
   | { status: 'failed'; error: unknown }
 
 type HistoryDeps = {
@@ -126,30 +127,33 @@ type HistoryDeps = {
 const parseMs = (v?: string): number | undefined =>
   v && Number.isFinite(Number(v)) ? Number(v) : undefined
 
-/** Returns a Feishu history interactive card's title, else "[card]". */
-export function extractCardTitle(content: string | undefined): string {
-  try {
-    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
-    return asLarkString(parsed?.title)?.trim() || '[card]'
-  } catch {
-    return '[card]'
-  }
-}
-
-function formatHistoryMessage(msg: LarkListedMessage): string | null {
+function formatHistoryMessage(
+  msg: LarkListedMessage
+): Omit<PreparedTopicHistoryEntry, 'msg'> | null {
   const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
-  const text = formatLarkListedMessage(msg, { localCardText })
-  return text ? clipTopicText(text) : null
+  const baseText = formatLarkListedMessage(msg, { localCardText })
+  const attachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
+  const stubs = attachments.map(formatLarkAttachmentStub).join(' ')
+  const combined = [baseText, stubs].filter(Boolean).join(' ')
+  if (!combined) {
+    return null
+  }
+  return {
+    text: clipTopicText(combined),
+    ...(baseText ? { plainText: clipTopicText(baseText) } : {}),
+    attachments
+  }
 }
 
 export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopicHistoryResult> {
   const timeoutMs = deps.timeoutMs ?? TOPIC_HISTORY_TIMEOUT_MS
+  const deadlineAt = Date.now() + timeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('lark_topic_history_timeout')), timeoutMs)
     timer.unref?.()
   })
-  const work = fetchHistory(deps)
+  const work = fetchHistory(deps, deadlineAt)
   work.catch(() => undefined)
   try {
     return await Promise.race([work, deadline])
@@ -161,8 +165,9 @@ export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopic
 }
 
 async function fetchHistory(
-  deps: HistoryDeps
-): Promise<{ status: 'ok'; items: ConnectorContextItem[]; senderName?: string }> {
+  deps: HistoryDeps,
+  deadlineAt: number
+): Promise<Extract<LarkTopicHistoryResult, { status: 'ok' }>> {
   const { client, routed, stateStore, watermarkCreateTime } = deps
   const { app, bot, event } = routed
   const reqOpts = {
@@ -196,15 +201,15 @@ async function fetchHistory(
             m.messageId !== event.messageId &&
             (currentMs === undefined || (parseMs(m.createTime) ?? -Infinity) <= currentMs)
         )
-  const prepare = (msg: LarkListedMessage) => {
+  const prepare = (msg: LarkListedMessage): PreparedTopicHistoryEntry | null => {
     const own =
       msg.senderId &&
       (msg.senderId === app.appId || (app.botOpenId && msg.senderId === app.botOpenId))
     if (msg.deleted || msg.messageId === event.messageId || own) {
       return null
     }
-    const text = formatHistoryMessage(msg)
-    return text ? { msg, text } : null
+    const formatted = formatHistoryMessage(msg)
+    return formatted ? { msg, ...formatted } : null
   }
   const toEntries = (list: LarkListedMessage[]) =>
     list.flatMap((m) => {
@@ -212,9 +217,10 @@ async function fetchHistory(
       return entry ? [entry] : []
     })
 
-  let selected: { msg: LarkListedMessage; text: string }[]
+  let selected: PreparedTopicHistoryEntry[]
   let leadMore = false
   let rootMore = false
+  let pinnedRootMessageId: string | undefined
   if (wmMs !== undefined) {
     const eligible = toEntries(beforeCur.filter((m) => (parseMs(m.createTime) ?? -Infinity) > wmMs))
     selected = eligible.slice(-TOPIC_HISTORY_MAX_MESSAGES)
@@ -228,6 +234,7 @@ async function fetchHistory(
       (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
       beforeCur[0]
     const rootEntry = rootMsg ? prepare(rootMsg) : null
+    pinnedRootMessageId = rootEntry?.msg.messageId
     if (!page.hasMore && eligible.length <= TOPIC_HISTORY_MAX_MESSAGES) {
       selected = eligible
     } else if (rootEntry) {
@@ -248,6 +255,8 @@ async function fetchHistory(
     }
   }
   addName(app.ownerOpenId, app.ownerName)
+  addName(app.botOpenId, app.botName)
+  addName(app.appId, app.botName)
   bot.members
     .filter((m) => botMemberSource(m) === 'lark' && m.workspaceId === app.appId)
     .forEach((m) => addName(m.id, m.name))
@@ -257,10 +266,26 @@ async function fetchHistory(
     ...[...page.items, ...(fetchedRoot ? [fetchedRoot] : [])].flatMap((x) => x.mentions ?? [])
   ].forEach((m) => addName(m.openId, m.name))
 
+  const hasPinnedRoot =
+    pinnedRootMessageId !== undefined && selected[0]?.msg.messageId === pinnedRootMessageId
+  const expandedForwards = await fetchTopicMergeForwards({
+    client,
+    messages: selected.map((e) => e.msg),
+    chatId: event.chatId,
+    hasPinnedRoot,
+    deadlineAt
+  })
+  ;[...expandedForwards.values()]
+    .flatMap((list) => list.flatMap((m) => m.mentions ?? []))
+    .forEach((m) => addName(m.openId, m.name))
+
   const humanIds = [
     event.senderOpenId,
     ...selected.flatMap((e) =>
       e.msg.senderType === 'user' && e.msg.senderId ? [e.msg.senderId] : []
+    ),
+    ...[...expandedForwards.values()].flatMap((list) =>
+      list.flatMap((m) => (m.senderType === 'user' && m.senderId ? [m.senderId] : []))
     )
   ]
   if (humanIds.some((id) => !names.has(id))) {
@@ -268,26 +293,27 @@ async function fetchHistory(
     fetched.forEach((name, id) => addName(id, name))
   }
 
-  const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
-  selected.forEach(({ msg, text }, idx) => {
-    const id = msg.senderId ?? ''
-    if (msg.senderType !== 'user') {
-      const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
-      items.push({ kind: 'bot', ...(botName && botName !== id ? { name: botName } : {}), text })
-    } else {
-      const role = id ? localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, id) : null
-      const name = id ? (names.get(id) ?? id) : undefined
-      items.push({
-        kind: role ? 'earlier' : 'no_access',
-        userId: id || 'unknown',
-        ...(name ? { name } : {}),
-        text
-      })
-    }
-    if (rootMore && idx === 0) {
-      items.push({ kind: 'more' })
-    }
+  const built = buildTopicContextItems({
+    client,
+    routed,
+    selected,
+    expandedForwards,
+    names,
+    leadMore,
+    rootMore,
+    hasPinnedRoot,
+    resolveLocalBotName: deps.resolveLocalBotName
   })
 
-  return { status: 'ok', items, senderName: names.get(event.senderOpenId) }
+  return {
+    status: 'ok',
+    items: built.items,
+    senderName: names.get(event.senderOpenId),
+    ...(built.plainTexts.size > 0 ? { plainTexts: built.plainTexts } : {}),
+    ...(built.attachments.length > 0 ? { attachments: built.attachments } : {}),
+    ...(built.pinnedRootItemIndex !== undefined
+      ? { pinnedRootItemIndex: built.pinnedRootItemIndex }
+      : {}),
+    ...(built.skippedDisallowedAttachments ? { skippedDisallowedAttachments: true } : {})
+  }
 }

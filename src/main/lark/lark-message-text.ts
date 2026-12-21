@@ -225,6 +225,35 @@ export function extractLarkMessageText(
   return !text && postRows?.some(postRowHasAttachment) ? null : text
 }
 
+export const TOPIC_HISTORY_MAX_MESSAGE_CHARS = 2_000
+
+export const clipTopicText = (
+  text: string,
+  maxChars = TOPIC_HISTORY_MAX_MESSAGE_CHARS,
+  suffix = '…'
+): string => {
+  const s = text.trim()
+  if (s.length <= maxChars) {
+    return s
+  }
+  let end = Math.max(0, maxChars - suffix.length)
+  const code = end > 0 ? s.charCodeAt(end - 1) : 0
+  if (code >= 0xd800 && code <= 0xdbff) {
+    end -= 1
+  }
+  return `${s.slice(0, end).trimEnd()}${suffix}`
+}
+
+/** Returns a Feishu history interactive card's title, else "[card]". */
+export function extractCardTitle(content: string | undefined): string {
+  try {
+    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
+    return asLarkString(parsed?.title)?.trim() || '[card]'
+  } catch {
+    return '[card]'
+  }
+}
+
 /** Renders a listed Feishu message for topic history or CLI `read` (cards, mentions, deleted, attachments). */
 export function formatLarkListedMessage(
   msg: {

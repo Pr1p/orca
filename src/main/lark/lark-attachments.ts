@@ -7,6 +7,7 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
 import { replyLarkNote } from './lark-bridge-delivery'
 import {
   asLarkRecord,
@@ -15,7 +16,8 @@ import {
   LarkApiError
 } from './lark-http-transport'
 import { ATTACHMENT_ONLY_MSG_TYPES } from './lark-message-text'
-import type { LarkRestClient } from './lark-rest-client'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
 const LARK_FILE_TOO_LARGE_CODE = 234037
@@ -63,6 +65,27 @@ export function listLarkMessageAttachments(
 export const hasLarkMessageAttachments = (msgType: string, content: string): boolean =>
   listLarkMessageAttachments(msgType, content).length > 0
 
+export const formatLarkAttachmentStub = (item: InboundAttachmentItem): string =>
+  item.kind === 'file' && item.name && item.name !== 'file'
+    ? `[file: ${item.name}]`
+    : item.kind === 'unsupported'
+      ? `[${item.name === 'sticker' ? 'sticker' : 'attachment'}]`
+      : `[${item.kind}]`
+
+export function canIncludeLarkContextAttachments(
+  msg: Pick<LarkListedMessage, 'senderType' | 'senderId'>,
+  routed: LarkRoutedMessage
+): boolean {
+  const { app, bot, event, isGroup } = routed
+  if (msg.senderType !== 'user' || !msg.senderId) {
+    return false
+  }
+  return isGroup
+    ? localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, msg.senderId) !== null ||
+        localGroupAllowed(bot, 'lark', app.appId, event.chatId)
+    : msg.senderId === event.senderOpenId
+}
+
 export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   if (error instanceof FetchResponseBodyTooLargeError) {
     return new InboundAttachmentError('too_large', error.message)
@@ -77,6 +100,25 @@ export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
     return new InboundAttachmentError(kind, error.message)
   }
   return new InboundAttachmentError('failed')
+}
+
+export async function downloadLarkMessageResource(
+  client: LarkRestClient,
+  messageId: string,
+  item: InboundAttachmentItem,
+  opts: { maxBytes: number; signal: AbortSignal }
+): Promise<Buffer> {
+  try {
+    const { bytes } = await client.downloadMessageResource({
+      messageId,
+      fileKey: item.key,
+      type: item.kind === 'image' ? 'image' : 'file',
+      ...opts
+    })
+    return bytes
+  } catch (error) {
+    throw mapLarkDownloadError(error)
+  }
 }
 
 export type LarkAttachmentSource = {
@@ -95,7 +137,13 @@ export async function prepareLarkInboundMessage(input: {
   ensureChat?: () => Promise<unknown> | undefined
   extraAttachments?: readonly LarkAttachmentSource[]
   extraNotice?: string
-}): Promise<{ text: string; images: string[]; extraPromptLines: string[] }> {
+}): Promise<{
+  text: string
+  images: string[]
+  extraPromptLines: string[]
+  attachmentCount: number
+  inlineImageBytes: number
+}> {
   const own = listLarkMessageAttachments(input.event.msgType, input.event.content)
   const extra = input.extraAttachments ?? []
   const downloaders = new WeakMap(extra.map((e) => [e.item, e.download]))
@@ -108,17 +156,7 @@ export async function prepareLarkInboundMessage(input: {
         if (custom) {
           return custom(item, opts)
         }
-        try {
-          const { bytes } = await input.client.downloadMessageResource({
-            messageId: input.event.messageId,
-            fileKey: item.key,
-            type: item.kind === 'image' ? 'image' : 'file',
-            ...opts
-          })
-          return bytes
-        } catch (error) {
-          throw mapLarkDownloadError(error)
-        }
+        return downloadLarkMessageResource(input.client, input.event.messageId, item, opts)
       }
     },
     input.event,
@@ -134,6 +172,8 @@ export async function prepareLarkInboundMessage(input: {
   return {
     text: formatInboundPromptWithAttachments([input.text], resolved.promptLines.slice(0, ownCount)),
     images: resolved.inlineImagePaths,
-    extraPromptLines: resolved.promptLines.slice(ownCount)
+    extraPromptLines: resolved.promptLines.slice(ownCount),
+    attachmentCount: Math.min(all.length, MAX_INBOUND_ATTACHMENTS),
+    inlineImageBytes: resolved.inlineImageBytes
   }
 }

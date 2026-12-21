@@ -147,23 +147,39 @@ export async function resolveInboundAttachments<TMessage>(
     agent?: string
     ensureChat?: () => Promise<unknown> | undefined
     signal?: AbortSignal
+    /** Overrides the per-call item cap (e.g. remaining slots after earlier turn attachments). */
+    maxAttachments?: number
+    /** Overrides the inline image total byte cap (e.g. remaining budget after earlier turn images). */
+    maxTotalInlineBytes?: number
+    /** Turn-level limit shown in the truncation notice when `maxAttachments` is a remaining budget. */
+    capNoticeLimit?: number
   } = {}
-): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
+): Promise<{
+  promptLines: string[]
+  inlineImagePaths: string[]
+  inlineImageBytes: number
+  notice: string | null
+}> {
   const allItems = adapter.listAttachments(message)
   if (allItems.length === 0) {
-    return { promptLines: [], inlineImagePaths: [], notice: null }
+    return { promptLines: [], inlineImagePaths: [], inlineImageBytes: 0, notice: null }
   }
   const limits = askerImageLimits(options.agent)
-  let remainingInlineBytes = limits.maxTotalBytes
+  const maxAttachments = Math.max(0, options.maxAttachments ?? MAX_INBOUND_ATTACHMENTS)
+  const capNoticeLimit = options.capNoticeLimit ?? MAX_INBOUND_ATTACHMENTS
+  let remainingInlineBytes = Math.max(
+    0,
+    Math.min(limits.maxTotalBytes, options.maxTotalInlineBytes ?? limits.maxTotalBytes)
+  )
   const notices = new Set<string>()
-  if (allItems.length > MAX_INBOUND_ATTACHMENTS) {
+  if (allItems.length > maxAttachments) {
     notices.add(
-      `Only the first ${MAX_INBOUND_ATTACHMENTS} attachments were attached; send the rest separately.`
+      `Only the first ${capNoticeLimit} attachments were attached; send the rest separately.`
     )
   }
 
   const downloadable: { item: InboundAttachmentItem; name: string }[] = []
-  for (const item of allItems.slice(0, MAX_INBOUND_ATTACHMENTS)) {
+  for (const item of allItems.slice(0, maxAttachments)) {
     if (item.kind === 'unsupported') {
       notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
     } else {
@@ -186,6 +202,7 @@ export async function resolveInboundAttachments<TMessage>(
 
   const promptLines: string[] = []
   const inlineImagePaths: string[] = []
+  let inlineImageBytes = 0
   for (let i = 0; i < downloadable.length; i += 1) {
     const { item, name } = downloadable[i]!
     const out = outcomes[i]!
@@ -201,6 +218,7 @@ export async function resolveInboundAttachments<TMessage>(
       out.sig !== null && out.size <= limits.maxImageBytes && out.size <= remainingInlineBytes
     if (inline) {
       remainingInlineBytes -= out.size
+      inlineImageBytes += out.size
       inlineImagePaths.push(out.path)
     }
     const mime =
@@ -215,6 +233,7 @@ export async function resolveInboundAttachments<TMessage>(
   return {
     promptLines,
     inlineImagePaths,
+    inlineImageBytes,
     notice: notices.size > 0 ? [...notices].join('\n') : null
   }
 }

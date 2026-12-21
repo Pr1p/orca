@@ -11,7 +11,7 @@ import type { ExternalConversationSeam } from '../../external-conversations/exte
 import { LarkCredentialStore } from '../lark-credential-store'
 import { LarkHostService } from '../lark-host-service'
 import { LarkStateStore } from '../lark-state-store'
-import { FakeLarkServer } from './fake-lark-server'
+import { FakeLarkServer, type FakeLarkAppConfig } from './fake-lark-server'
 
 export const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
 export const APP_PIP = 'cli_a1b2c3d4e5f60002'
@@ -21,10 +21,32 @@ export type CapturedTurn = {
   kind: 'start' | 'send'
   externalId: string
   prompt: string
+  images?: readonly string[]
   asker?: ConnectorAsker
 }
 
-export function historyTextMsg(input: {
+const historyBase = (
+  input: { id: string; chatId?: string; threadId: string; rootId?: string; createTime: string },
+  sender: { id: string; type: 'user' | 'app' },
+  msgType: string,
+  content: unknown
+): Record<string, unknown> => ({
+  message_id: input.id,
+  chat_id: input.chatId ?? 'oc_topic_grp',
+  thread_id: input.threadId,
+  ...(input.rootId ? { root_id: input.rootId } : {}),
+  msg_type: msgType,
+  create_time: input.createTime,
+  sender: {
+    id: sender.id,
+    id_type: sender.type === 'user' ? 'open_id' : 'app_id',
+    sender_type: sender.type,
+    tenant_key: 'tenant_fixture'
+  },
+  body: { content: JSON.stringify(content) }
+})
+
+export const historyTextMsg = (input: {
   id: string
   chatId?: string
   threadId: string
@@ -35,61 +57,32 @@ export function historyTextMsg(input: {
   text: string
   deleted?: boolean
   mentions?: { key: string; id: string; id_type: string; name: string }[]
-}): Record<string, unknown> {
-  return {
-    message_id: input.id,
-    chat_id: input.chatId ?? 'oc_topic_grp',
-    thread_id: input.threadId,
-    ...(input.rootId ? { root_id: input.rootId } : {}),
-    msg_type: 'text',
-    create_time: input.createTime,
-    ...(input.deleted ? { deleted: true } : {}),
-    sender: {
-      id: input.senderId,
-      id_type: input.senderType === 'user' ? 'open_id' : 'app_id',
-      sender_type: input.senderType,
-      tenant_key: 'tenant_fixture'
-    },
-    body: { content: JSON.stringify({ text: input.text }) },
-    ...(input.mentions ? { mentions: input.mentions } : {})
-  }
-}
+}): Record<string, unknown> => ({
+  ...historyBase(input, { id: input.senderId, type: input.senderType }, 'text', {
+    text: input.text
+  }),
+  ...(input.deleted ? { deleted: true } : {}),
+  ...(input.mentions ? { mentions: input.mentions } : {})
+})
 
 /** Matches the real Card JSON 2.0 shape returned by Feishu GET /im/v1/messages (markdown body omitted). */
-export function historyCard2Msg(input: {
+export const historyCard2Msg = (input: {
   id: string
   threadId: string
   rootId?: string
   createTime: string
   senderId: string
   title: string | null
-}): Record<string, unknown> {
-  return {
-    message_id: input.id,
-    chat_id: 'oc_topic_grp',
-    thread_id: input.threadId,
-    ...(input.rootId ? { root_id: input.rootId } : {}),
-    msg_type: 'interactive',
-    create_time: input.createTime,
-    sender: {
-      id: input.senderId,
-      id_type: 'app_id',
-      sender_type: 'app',
-      tenant_key: 'tenant_fixture'
-    },
-    body: {
-      content: JSON.stringify({
-        title: input.title,
-        elements: [
-          [
-            { tag: 'img', image_key: 'img_v3_placeholder' },
-            { tag: 'text', text: ' ' }
-          ]
-        ]
-      })
-    }
-  }
-}
+}): Record<string, unknown> =>
+  historyBase(input, { id: input.senderId, type: 'app' }, 'interactive', {
+    title: input.title,
+    elements: [
+      [
+        { tag: 'img', image_key: 'img_v3_placeholder' },
+        { tag: 'text', text: ' ' }
+      ]
+    ]
+  })
 
 export function topicMentionEvent(input: {
   id: string
@@ -101,6 +94,11 @@ export function topicMentionEvent(input: {
   botName?: string
   senderOpenId?: string
 }): Record<string, unknown> {
+  const mention = {
+    key: '@_user_1',
+    id: { open_id: input.botOpenId ?? 'ou_bot_scout' },
+    name: input.botName ?? 'Scout'
+  }
   return {
     sender: { sender_id: { open_id: input.senderOpenId ?? 'ou_owner_ada' }, sender_type: 'user' },
     message: {
@@ -112,13 +110,7 @@ export function topicMentionEvent(input: {
       ...(input.createTime ? { create_time: input.createTime } : {}),
       message_type: 'text',
       content: JSON.stringify({ text: input.text }),
-      mentions: [
-        {
-          key: '@_user_1',
-          id: { open_id: input.botOpenId ?? 'ou_bot_scout' },
-          name: input.botName ?? 'Scout'
-        }
-      ]
+      mentions: [mention]
     }
   }
 }
@@ -127,6 +119,13 @@ export function makeFakeSeam(preLinked: string[] = []) {
   const linked = new Set<string>(preLinked)
   const gone = new Set<string>()
   const turns: CapturedTurn[] = []
+  const record = (
+    kind: 'start' | 'send',
+    externalId: string,
+    prompt: string,
+    images?: readonly string[],
+    asker?: ConnectorAsker
+  ) => turns.push({ kind, externalId, prompt, images, asker })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal seam stub for LarkBridge tests.
   const seam = {
     watch: () => () => undefined,
@@ -136,25 +135,20 @@ export function makeFakeSeam(preLinked: string[] = []) {
       _host: unknown,
       key: { externalId: string },
       _deliveryId: string,
-      input: { prompt: string; asker?: ConnectorAsker }
+      input: { prompt: string; images?: readonly string[]; asker?: ConnectorAsker }
     ) => {
       linked.add(key.externalId)
       gone.delete(key.externalId)
-      turns.push({
-        kind: 'start',
-        externalId: key.externalId,
-        prompt: input.prompt,
-        asker: input.asker
-      })
+      record('start', key.externalId, input.prompt, input.images, input.asker)
       return { conversation: key, initial: { outcome: 'accepted' as const } }
     },
     send: async (
       _host: unknown,
       key: { externalId: string },
       _deliveryId: string,
-      msg: { text: string; asker?: ConnectorAsker }
+      msg: { text: string; images?: readonly string[]; asker?: ConnectorAsker }
     ) => {
-      turns.push({ kind: 'send', externalId: key.externalId, prompt: msg.text, asker: msg.asker })
+      record('send', key.externalId, msg.text, msg.images, msg.asker)
       if (gone.has(key.externalId)) {
         linked.delete(key.externalId)
         gone.delete(key.externalId)
@@ -175,12 +169,12 @@ export function makeFakeJournal() {
     readOwed: async (account) => rows.filter((r) => r.account === account && r.fill !== undefined),
     fillOutcomes: async () => true,
     sent: async (keys) => {
-      for (const k of keys) {
+      keys.forEach((k) => {
         const idx = rows.findIndex((r) => r.account === k.account && r.deliveryId === k.deliveryId)
         if (idx !== -1) {
           rows.splice(idx, 1)
         }
-      }
+      })
     }
   }
   return { journal, rows }
@@ -203,13 +197,8 @@ export async function cleanupTopicHarness(tracker: TopicHarnessTracker): Promise
 
 export async function createTopicHarness(
   tracker: TopicHarnessTracker,
-  options: {
-    threadMessages?: Record<string, Record<string, unknown>[]>
-    listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
-    listMessagesDelayMs?: number
-    groupMsgMissing?: boolean
-    chatMembersPageSize?: number
-    chatMembersError?: { httpStatus: number; code: number; msg: string }
+  options: Partial<FakeLarkAppConfig> & {
+    allowedGroups?: string[]
     extraMembers?: { openId: string; name: string }[]
     topicHistoryTimeoutMs?: number
     stateFile?: string
@@ -231,36 +220,43 @@ export async function createTopicHarness(
       ]
     }
   ]
-  const scoutCfg = {
+  const scoutCfg: FakeLarkAppConfig = {
     appId: APP_SCOUT,
     appSecret: 'sec_scout_1',
     botOpenId: 'ou_bot_scout',
     botName: 'Scout',
     chats,
-    chatMembersPageSize: options.chatMembersPageSize,
-    chatMembersError: options.chatMembersError,
-    threadMessages: options.threadMessages ?? {},
-    listMessagesError: options.listMessagesError,
-    listMessagesDelayMs: options.listMessagesDelayMs,
-    groupMsgMissing: options.groupMsgMissing
+    ...options,
+    threadMessages: options.threadMessages ?? {}
   }
-  server.registerApp(scoutCfg)
-  server.registerApp({
+  const pipCfg: FakeLarkAppConfig = {
     appId: APP_PIP,
     appSecret: 'sec_pip_2',
     botOpenId: 'ou_bot_pip',
     botName: 'Pip',
     chats,
     threadMessages: scoutCfg.threadMessages
-  })
+  }
+  server.registerApp(scoutCfg)
+  server.registerApp(pipCfg)
   await server.start()
   tracker.servers.push(server)
 
+  const groupMembers = (options.allowedGroups ?? []).map((id) => ({
+    id,
+    name: 'Allowed Group',
+    kind: 'group' as const,
+    source: 'lark' as const,
+    workspaceId: APP_SCOUT
+  }))
   const bots: Bot[] = [
     makeTestBot({
       id: 'bot-scout',
       name: 'Scout',
-      members: [{ id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_SCOUT }]
+      members: [
+        { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_SCOUT },
+        ...groupMembers
+      ]
     }),
     makeTestBot({ id: 'bot-pip', name: 'Pip' })
   ]
@@ -268,26 +264,23 @@ export async function createTopicHarness(
   const stateStore = new LarkStateStore(options.stateFile ?? ':memory:', { persistDebounceMs: 5 })
   const fake = makeFakeSeam(options.preLinked)
   const outbox = makeFakeJournal()
-  const save = (
-    appId: string,
-    appSecret: string,
-    botId: string,
-    botOpenId: string,
-    botName: string
-  ) =>
-    credStore.saveApp({
-      appId,
-      appSecret,
-      region: 'lark',
-      botId,
-      ownerOpenId: 'ou_owner_ada',
-      botOpenId,
-      botName
-    })
-  await Promise.all([
-    save(APP_SCOUT, 'sec_scout_1', 'bot-scout', 'ou_bot_scout', 'Scout'),
-    save(APP_PIP, 'sec_pip_2', 'bot-pip', 'ou_bot_pip', 'Pip')
-  ])
+  const pairs: [FakeLarkAppConfig, string][] = [
+    [scoutCfg, 'bot-scout'],
+    [pipCfg, 'bot-pip']
+  ]
+  await Promise.all(
+    pairs.map(([cfg, botId]) =>
+      credStore.saveApp({
+        appId: cfg.appId,
+        appSecret: cfg.appSecret,
+        botOpenId: cfg.botOpenId,
+        botName: cfg.botName,
+        region: 'lark',
+        botId,
+        ownerOpenId: 'ou_owner_ada'
+      })
+    )
+  )
 
   const service = new LarkHostService({
     userDataPath: dir,

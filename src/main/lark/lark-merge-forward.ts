@@ -6,6 +6,7 @@ import {
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
 import {
+  formatLarkAttachmentStub,
   listLarkMessageAttachments,
   mapLarkDownloadError,
   prepareLarkInboundMessage,
@@ -13,11 +14,10 @@ import {
 } from './lark-attachments'
 import { replyLarkNote } from './lark-bridge-delivery'
 import { LarkApiError } from './lark-http-transport'
-import { extractLarkMessageText } from './lark-message-text'
+import { clipTopicText, extractCardTitle, extractLarkMessageText } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
-import { clipTopicText, extractCardTitle } from './lark-topic-history'
 
 export const MAX_FORWARD_CHILDREN = 50
 export const MAX_FORWARD_MESSAGE_CHARS = 2_000
@@ -38,13 +38,6 @@ const formatTime = (v?: string): string | undefined => {
   return d && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined
 }
 
-const attachmentStub = (item: InboundAttachmentItem): string =>
-  item.kind === 'file' && item.name && item.name !== 'file'
-    ? `[file: ${item.name}]`
-    : item.kind === 'unsupported'
-      ? `[${item.name === 'sticker' ? 'sticker' : 'attachment'}]`
-      : `[${item.kind}]`
-
 function formatChildBody(item: LarkListedMessage): string {
   if (item.msgType === 'merge_forward') {
     return '[Nested merged forward]'
@@ -59,7 +52,9 @@ function formatChildBody(item: LarkListedMessage): string {
           .replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1')
           .trim()
       : ''
-  const stubs = listLarkMessageAttachments(item.msgType, content).map(attachmentStub).join(' ')
+  const stubs = listLarkMessageAttachments(item.msgType, content)
+    .map(formatLarkAttachmentStub)
+    .join(' ')
   const combined = [text, stubs].filter(Boolean).join(' ')
   return combined ? clipTopicText(combined, MAX_FORWARD_MESSAGE_CHARS) : `[${item.msgType}]`
 }
@@ -97,7 +92,7 @@ const isMissingResourceError = (error: unknown): boolean =>
 
 // Per Multica (context_media.go), Feishu addresses forwarded child resource keys via the outer
 // container message_id; try the container id first and fall back to the child id on 400/404/234003.
-async function downloadForwardResource(
+export async function downloadForwardResource(
   client: LarkRestClient,
   childId: string | undefined,
   containerId: string,
@@ -134,6 +129,8 @@ export type LarkPreparedInbound = {
   images: string[]
   extraContext?: ConnectorContextItem[]
   extraNote?: string
+  attachmentCount?: number
+  inlineImageBytes?: number
 }
 
 export function extractLarkFetchedMessage(
@@ -206,17 +203,20 @@ export async function expandLarkMergeForward(
     messageId: event.messageId,
     msgType: 'merge_forward'
   })
-  const { images, extraPromptLines } = await prepareLarkInboundMessage({
-    client,
-    event,
-    text: '',
-    agent: bot.agent,
-    ensureChat: input.ensureChat,
-    extraAttachments: attachments
-  })
+  const { images, extraPromptLines, attachmentCount, inlineImageBytes } =
+    await prepareLarkInboundMessage({
+      client,
+      event,
+      text: '',
+      agent: bot.agent,
+      ensureChat: input.ensureChat,
+      extraAttachments: attachments
+    })
   return {
     text: formatInboundPromptWithAttachments(['Forwarded messages.'], extraPromptLines),
     images,
-    extraContext: [{ kind: 'forwarded', text: rendered }]
+    extraContext: [{ kind: 'forwarded', text: rendered }],
+    attachmentCount,
+    inlineImageBytes
   }
 }
