@@ -28,9 +28,11 @@ export type FakeLarkAppConfig = {
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
+  chatMembersDelayMs?: number
   threadMessages?: Record<string, Record<string, unknown>[]>
   messagesById?: Record<string, Record<string, unknown>[]>
   getMessageError?: { httpStatus: number; code: number; msg: string }
+  getMessageDelayMs?: number
   listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
   listMessagesDelayMs?: number
 }

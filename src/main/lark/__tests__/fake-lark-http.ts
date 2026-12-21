@@ -225,12 +225,20 @@ export function handleFakeLarkHttp(
   if (msgMatch && req.method === 'GET') {
     const messageId = decodeURIComponent(msgMatch[1]!)
     state.getMessageRequests.push({ appId: app.appId, messageId })
-    if (app.getMessageError) {
-      const { httpStatus, code, msg } = app.getMessageError
-      return sendJson(res, httpStatus, { code, msg })
+    const respond = () => {
+      if (app.getMessageError) {
+        const { httpStatus, code, msg } = app.getMessageError
+        return sendJson(res, httpStatus, { code, msg })
+      }
+      const items = app.messagesById?.[messageId] ?? []
+      return sendJson(res, 200, { code: 0, data: { items } })
     }
-    const items = app.messagesById?.[messageId] ?? []
-    return sendJson(res, 200, { code: 0, data: { items } })
+    if (app.getMessageDelayMs && app.getMessageDelayMs > 0) {
+      setTimeout(respond, app.getMessageDelayMs).unref?.()
+    } else {
+      respond()
+    }
+    return
   }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {

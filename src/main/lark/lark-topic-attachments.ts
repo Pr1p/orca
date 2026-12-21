@@ -102,7 +102,10 @@ function buildEntryContent(
           .map((item) => ({
             item,
             download: (it, opts) =>
-              downloadForwardResource(client, child.messageId, msg.messageId, it, opts)
+              downloadForwardResource(client, child.messageId, msg.messageId, it, {
+                ...opts,
+                maxRateLimitRetries: 0
+              })
           }))
       )
     }
@@ -113,7 +116,11 @@ function buildEntryContent(
       .filter((item) => item.kind !== 'unsupported')
       .map((item) => ({
         item,
-        download: (it, opts) => downloadLarkMessageResource(client, msg.messageId, it, opts)
+        download: (it, opts) =>
+          downloadLarkMessageResource(client, msg.messageId, it, {
+            ...opts,
+            maxRateLimitRetries: 0
+          })
       }))
   }
 }

@@ -97,7 +97,7 @@ export async function downloadForwardResource(
   childId: string | undefined,
   containerId: string,
   item: InboundAttachmentItem,
-  opts: { maxBytes: number; signal: AbortSignal }
+  opts: { maxBytes: number; signal: AbortSignal; maxRateLimitRetries?: number }
 ): Promise<Buffer> {
   const type = item.kind === 'image' ? 'image' : 'file'
   const fetchBy = (messageId: string) =>

@@ -15,7 +15,12 @@ import {
   isLarkPermissionPendingError,
   LarkApiError
 } from './lark-http-transport'
-import { ATTACHMENT_ONLY_MSG_TYPES } from './lark-message-text'
+import {
+  ATTACHMENT_ONLY_MSG_TYPES,
+  clipTopicText,
+  formatLarkListedMessage,
+  TOPIC_HISTORY_MAX_MESSAGE_CHARS
+} from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
@@ -72,6 +77,27 @@ export const formatLarkAttachmentStub = (item: InboundAttachmentItem): string =>
       ? `[${item.name === 'sticker' ? 'sticker' : 'attachment'}]`
       : `[${item.kind}]`
 
+/** Formats one listed topic message, reserving room for attachment stubs when clipping long text. */
+export function formatLarkTopicMessage(
+  msg: LarkListedMessage,
+  localCardText?: string
+): { text: string; plainText?: string; attachments: InboundAttachmentItem[] } | null {
+  const baseText = formatLarkListedMessage(msg, { localCardText })
+  const attachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
+  const stubs = attachments.map(formatLarkAttachmentStub).join(' ')
+  if (!baseText && !stubs) {
+    return null
+  }
+  const clippedStubs = stubs ? clipTopicText(stubs) : ''
+  const text =
+    baseText && clippedStubs
+      ? clippedStubs.length + 1 >= TOPIC_HISTORY_MAX_MESSAGE_CHARS
+        ? clippedStubs
+        : `${clipTopicText(baseText, TOPIC_HISTORY_MAX_MESSAGE_CHARS - clippedStubs.length - 1)} ${clippedStubs}`
+      : clipTopicText(baseText || clippedStubs)
+  return { text, ...(baseText ? { plainText: clipTopicText(baseText) } : {}), attachments }
+}
+
 export function canIncludeLarkContextAttachments(
   msg: Pick<LarkListedMessage, 'senderType' | 'senderId'>,
   routed: LarkRoutedMessage
@@ -106,7 +132,7 @@ export async function downloadLarkMessageResource(
   client: LarkRestClient,
   messageId: string,
   item: InboundAttachmentItem,
-  opts: { maxBytes: number; signal: AbortSignal }
+  opts: { maxBytes: number; signal: AbortSignal; maxRateLimitRetries?: number }
 ): Promise<Buffer> {
   try {
     const { bytes } = await client.downloadMessageResource({

@@ -192,7 +192,9 @@ export async function cleanupTopicHarness(tracker: TopicHarnessTracker): Promise
     await service.stateStore.flush()
   }
   await Promise.all(tracker.servers.splice(0).map((s) => s.close()))
-  tracker.dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
+  tracker.dirs
+    .splice(0)
+    .forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
 }
 
 export async function createTopicHarness(

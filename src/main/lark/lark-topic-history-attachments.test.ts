@@ -125,7 +125,7 @@ describe('Feishu/Lark group topic attachments and merge_forward expansion', () =
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
     )
     await cleanupTopicHarness(tracker)
-    rmSync(storeDir, { recursive: true, force: true })
+    rmSync(storeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })
 
   const createHarness = (options?: Parameters<typeof createTopicHarness>[1]) =>

@@ -76,6 +76,7 @@ export function handleFakeChatMembers(params: {
     chats?: { chatId: string; members: { openId: string; name: string }[] }[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
+    chatMembersDelayMs?: number
   }
   chatId: string
   url: URL
@@ -84,26 +85,33 @@ export function handleFakeChatMembers(params: {
   sendJson: (res: ServerResponse, status: number, payload: unknown) => void
 }): void {
   params.requests.push({ appId: params.app.appId, chatId: params.chatId })
-  if (params.app.chatMembersError) {
-    const { httpStatus, code, msg } = params.app.chatMembersError
-    params.sendJson(params.res, httpStatus, { code, msg })
-    return
+  const respond = () => {
+    if (params.app.chatMembersError) {
+      const { httpStatus, code, msg } = params.app.chatMembersError
+      params.sendJson(params.res, httpStatus, { code, msg })
+      return
+    }
+    const chat = (params.app.chats ?? []).find((c) => c.chatId === params.chatId)
+    const all = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
+    const pageSize = Math.max(
+      1,
+      params.app.chatMembersPageSize ?? (Number(params.url.searchParams.get('page_size')) || 100)
+    )
+    const pageToken = params.url.searchParams.get('page_token')
+    const offset = pageToken ? Math.max(0, Number(pageToken) || 0) : 0
+    const items = all.slice(offset, offset + pageSize)
+    const nextOffset = offset + items.length
+    const hasMore = nextOffset < all.length
+    params.sendJson(params.res, 200, {
+      code: 0,
+      data: { items, has_more: hasMore, ...(hasMore ? { page_token: String(nextOffset) } : {}) }
+    })
   }
-  const chat = (params.app.chats ?? []).find((c) => c.chatId === params.chatId)
-  const all = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
-  const pageSize = Math.max(
-    1,
-    params.app.chatMembersPageSize ?? (Number(params.url.searchParams.get('page_size')) || 100)
-  )
-  const pageToken = params.url.searchParams.get('page_token')
-  const offset = pageToken ? Math.max(0, Number(pageToken) || 0) : 0
-  const items = all.slice(offset, offset + pageSize)
-  const nextOffset = offset + items.length
-  const hasMore = nextOffset < all.length
-  params.sendJson(params.res, 200, {
-    code: 0,
-    data: { items, has_more: hasMore, ...(hasMore ? { page_token: String(nextOffset) } : {}) }
-  })
+  if (params.app.chatMembersDelayMs && params.app.chatMembersDelayMs > 0) {
+    setTimeout(respond, params.app.chatMembersDelayMs).unref?.()
+  } else {
+    respond()
+  }
 }
 
 export function maybeRejectSendMessage(
@@ -157,6 +165,7 @@ export function handleFakeHistoryHttp(params: {
     chats?: { chatId: string; name?: string; members: { openId: string; name: string }[] }[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
+    chatMembersDelayMs?: number
     threadMessages?: Record<string, Record<string, unknown>[]>
     listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
     listMessagesDelayMs?: number

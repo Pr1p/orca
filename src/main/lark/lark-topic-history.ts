@@ -1,11 +1,11 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { formatLarkAttachmentStub, listLarkMessageAttachments } from './lark-attachments'
+import { formatLarkTopicMessage } from './lark-attachments'
+import { raceWithBudget } from './lark-http-response'
 import {
   clipTopicText,
   extractCardTitle,
-  formatLarkListedMessage,
   TOPIC_HISTORY_MAX_MESSAGE_CHARS
 } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
@@ -40,9 +40,8 @@ export function recordLarkSentReply(messageId: string | undefined, text: string)
   }
 }
 
-export function lookupLarkSentReply(messageId: string): string | undefined {
-  return sentReplies.get(messageId)
-}
+export const lookupLarkSentReply = (messageId: string): string | undefined =>
+  sentReplies.get(messageId)
 
 export function clearLarkTopicHistoryCache(appId?: string): void {
   if (!appId) {
@@ -78,11 +77,11 @@ function loadChatMembers(
           pageToken,
           maxRateLimitRetries: 0
         })
-        for (const m of res.items) {
+        res.items.forEach((m) => {
           if (m.name && m.name !== m.openId) {
             result.set(m.openId, m.name)
           }
-        }
+        })
         if (!res.hasMore || !res.pageToken) {
           return { result, incomplete: false }
         }
@@ -93,7 +92,7 @@ function loadChatMembers(
       return { result, incomplete: true }
     }
   }
-  const pending: Promise<Map<string, string>> = fetchAll().then(({ result, incomplete }) => {
+  const pending = fetchAll().then(({ result, incomplete }) => {
     if (incomplete && chatMembers.get(key) === pending) {
       chatMembers.delete(key)
     }
@@ -127,69 +126,64 @@ type HistoryDeps = {
 const parseMs = (v?: string): number | undefined =>
   v && Number.isFinite(Number(v)) ? Number(v) : undefined
 
-function formatHistoryMessage(
-  msg: LarkListedMessage
-): Omit<PreparedTopicHistoryEntry, 'msg'> | null {
-  const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
-  const baseText = formatLarkListedMessage(msg, { localCardText })
-  const attachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
-  const stubs = attachments.map(formatLarkAttachmentStub).join(' ')
-  const combined = [baseText, stubs].filter(Boolean).join(' ')
-  if (!combined) {
-    return null
+async function listTopicMessages(deps: HistoryDeps, wmMs: number | undefined, timeoutMs: number) {
+  const reqOpts = {
+    containerId: deps.routed.event.threadId!,
+    containerIdType: 'thread' as const,
+    maxRateLimitRetries: 0
   }
-  return {
-    text: clipTopicText(combined),
-    ...(baseText ? { plainText: clipTopicText(baseText) } : {}),
-    attachments
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('lark_topic_history_timeout')), timeoutMs)
+    timer.unref?.()
+  })
+  const work = (async () => {
+    const page = await deps.client.listMessages({
+      ...reqOpts,
+      sortType: 'ByCreateTimeDesc',
+      pageSize: PAGE_SIZE
+    })
+    let fetchedRoot: LarkListedMessage | undefined
+    if (wmMs === undefined && page.hasMore) {
+      const asc = await deps.client.listMessages({
+        ...reqOpts,
+        sortType: 'ByCreateTimeAsc',
+        pageSize: 2
+      })
+      const rootId = deps.routed.event.rootId
+      fetchedRoot =
+        (rootId ? asc.items.find((m) => m.messageId === rootId) : undefined) ?? asc.items[0]
+    }
+    return { page, fetchedRoot }
+  })()
+  work.catch(() => undefined)
+  try {
+    return await Promise.race([work, deadline])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
 export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopicHistoryResult> {
   const timeoutMs = deps.timeoutMs ?? TOPIC_HISTORY_TIMEOUT_MS
   const deadlineAt = Date.now() + timeoutMs
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('lark_topic_history_timeout')), timeoutMs)
-    timer.unref?.()
-  })
-  const work = fetchHistory(deps, deadlineAt)
-  work.catch(() => undefined)
   try {
-    return await Promise.race([work, deadline])
+    return await fetchHistory(deps, deadlineAt, timeoutMs)
   } catch (error) {
     return { status: 'failed', error }
-  } finally {
-    clearTimeout(timer)
   }
 }
 
 async function fetchHistory(
   deps: HistoryDeps,
-  deadlineAt: number
+  deadlineAt: number,
+  timeoutMs: number
 ): Promise<Extract<LarkTopicHistoryResult, { status: 'ok' }>> {
   const { client, routed, stateStore, watermarkCreateTime } = deps
   const { app, bot, event } = routed
-  const reqOpts = {
-    containerId: event.threadId!,
-    containerIdType: 'thread' as const,
-    maxRateLimitRetries: 0
-  }
   const wmMs = parseMs(watermarkCreateTime)
   const currentMs = parseMs(event.createTime)
-
-  const page = await client.listMessages({
-    ...reqOpts,
-    sortType: 'ByCreateTimeDesc',
-    pageSize: PAGE_SIZE
-  })
-  let fetchedRoot: LarkListedMessage | undefined
-  if (wmMs === undefined && page.hasMore) {
-    const asc = await client.listMessages({ ...reqOpts, sortType: 'ByCreateTimeAsc', pageSize: 2 })
-    fetchedRoot =
-      (event.rootId ? asc.items.find((m) => m.messageId === event.rootId) : undefined) ??
-      asc.items[0]
-  }
+  const { page, fetchedRoot } = await listTopicMessages(deps, wmMs, timeoutMs)
 
   const chrono = page.items.toReversed()
   const curIdx = chrono.findIndex((m) => m.messageId === event.messageId)
@@ -208,14 +202,11 @@ async function fetchHistory(
     if (msg.deleted || msg.messageId === event.messageId || own) {
       return null
     }
-    const formatted = formatHistoryMessage(msg)
+    const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
+    const formatted = formatLarkTopicMessage(msg, localCardText)
     return formatted ? { msg, ...formatted } : null
   }
-  const toEntries = (list: LarkListedMessage[]) =>
-    list.flatMap((m) => {
-      const entry = prepare(m)
-      return entry ? [entry] : []
-    })
+  const toEntries = (list: LarkListedMessage[]) => list.flatMap((m) => prepare(m) ?? [])
 
   let selected: PreparedTopicHistoryEntry[]
   let leadMore = false
@@ -268,13 +259,17 @@ async function fetchHistory(
 
   const hasPinnedRoot =
     pinnedRootMessageId !== undefined && selected[0]?.msg.messageId === pinnedRootMessageId
-  const expandedForwards = await fetchTopicMergeForwards({
-    client,
-    messages: selected.map((e) => e.msg),
-    chatId: event.chatId,
-    hasPinnedRoot,
-    deadlineAt
-  })
+  const expandedForwards = await raceWithBudget(
+    fetchTopicMergeForwards({
+      client,
+      messages: selected.map((e) => e.msg),
+      chatId: event.chatId,
+      hasPinnedRoot,
+      deadlineAt
+    }),
+    deadlineAt - Date.now(),
+    new Map<number, LarkListedMessage[]>()
+  )
   ;[...expandedForwards.values()]
     .flatMap((list) => list.flatMap((m) => m.mentions ?? []))
     .forEach((m) => addName(m.openId, m.name))
@@ -289,7 +284,11 @@ async function fetchHistory(
     )
   ]
   if (humanIds.some((id) => !names.has(id))) {
-    const fetched = await loadChatMembers(client, app.appId, event.chatId)
+    const fetched = await raceWithBudget(
+      loadChatMembers(client, app.appId, event.chatId),
+      deadlineAt - Date.now(),
+      new Map<string, string>()
+    )
     fetched.forEach((name, id) => addName(id, name))
   }
 
@@ -304,7 +303,6 @@ async function fetchHistory(
     hasPinnedRoot,
     resolveLocalBotName: deps.resolveLocalBotName
   })
-
   return {
     status: 'ok',
     items: built.items,
