@@ -17,17 +17,28 @@ export async function unprotectWindowsDpapiCurrentUser(blobBase64: string): Prom
   return plaintext === null ? null : Buffer.from(plaintext)
 }
 
-/** Shares one result per distinct latest blob, including a null refusal; only a rejected run is dropped and retried. */
+/**
+ * Shares one successful result per distinct latest blob and deduplicates concurrent calls for it.
+ * A null refusal or a rejection is dropped once settled so the next poll or refresh runs DPAPI
+ * again: the native call is in-process, and a transient refusal must not lock the blob out until restart.
+ */
 export function createLatestBlobDpapiUnprotect(): (blobBase64: string) => Promise<Buffer | null> {
   let latest: { blobBase64: string; result: Promise<Buffer | null> } | null = null
   return (blobBase64) => {
     if (latest?.blobBase64 !== blobBase64) {
       const entry = { blobBase64, result: unprotectWindowsDpapiCurrentUser(blobBase64) }
-      void entry.result.catch(() => {
-        if (latest === entry) {
-          latest = null
+      void entry.result.then(
+        (plaintext) => {
+          if (plaintext === null && latest === entry) {
+            latest = null
+          }
+        },
+        () => {
+          if (latest === entry) {
+            latest = null
+          }
         }
-      })
+      )
       latest = entry
     }
     return latest.result
