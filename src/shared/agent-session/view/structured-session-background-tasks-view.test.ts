@@ -55,3 +55,60 @@ it('counts live child work as held work, but not a worker-dock marker alone', ()
     })
   ).toBe(true)
 })
+
+it('offers Stop all at rest when live background commands have no per-task Stop, but not during an active turn', () => {
+  const unstoppableCommand = {
+    id: 'cmd-1',
+    providerId: 'codex-command:cmd-1',
+    kind: 'command' as const,
+    state: 'working' as const,
+    membership: 'live' as const,
+    firstObservedAt: 1,
+    observedAt: 1,
+    stoppable: false,
+    invocation: { invocationId: 'invocation-1', generation: 1 }
+  }
+  const roster = {
+    state: 'monitoring' as const,
+    supportsTaskStop: true,
+    supportsStopAll: false,
+    children: [unstoppableCommand]
+  }
+  expect(structuredSessionBackgroundTasksView(roster, null).offersStopAll).toBe(true)
+  expect(structuredSessionBackgroundTasksView(roster, 'turn-1').offersStopAll).toBe(false)
+
+  // Individually stoppable children keep per-task stops without offering Stop all.
+  expect(
+    structuredSessionBackgroundTasksView(
+      {
+        ...roster,
+        children: [{ ...unstoppableCommand, stoppable: true }]
+      },
+      null
+    ).offersStopAll
+  ).toBe(false)
+
+  // Settled unstoppable rows never offer Stop all.
+  expect(
+    structuredSessionBackgroundTasksView(
+      {
+        ...roster,
+        children: [{ ...unstoppableCommand, state: 'done', membership: 'settled' }]
+      },
+      null
+    ).offersStopAll
+  ).toBe(false)
+
+  // Providers without per-task or provider-wide Stop all still offer at-rest Stop all for live work.
+  expect(
+    structuredSessionBackgroundTasksView(
+      {
+        state: 'monitoring',
+        supportsTaskStop: false,
+        supportsStopAll: false,
+        children: [unstoppableCommand]
+      },
+      null
+    ).offersStopAll
+  ).toBe(true)
+})

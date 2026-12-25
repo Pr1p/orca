@@ -1,5 +1,6 @@
 import {
   agentChildWorkViewOffersStop,
+  hasUnstoppableLiveChildWork,
   type AgentSessionBackgroundTaskStops
 } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -129,7 +130,9 @@ function stripOffersStop(
   if (!stops) {
     return false
   }
-  return stops.supportsTaskStop
-    ? childWork.some(agentChildWorkViewOffersStop)
-    : stops.supportsStopAll
+  return (
+    (stops.supportsTaskStop
+      ? childWork.some(agentChildWorkViewOffersStop)
+      : stops.supportsStopAll) || hasUnstoppableLiveChildWork(childWork, stops)
+  )
 }

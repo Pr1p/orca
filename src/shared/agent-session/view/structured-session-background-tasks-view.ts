@@ -4,6 +4,7 @@ import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskState
 } from '../background-tasks/agent-session-background-task-wire'
+import { hasUnstoppableLiveChildWork } from '../../agent-status/child-work/agent-child-work-stop-targets'
 import { agentChildWorkLiveness } from '../../agent-status/child-work/agent-status-child-work-liveness'
 import type { AgentChildWorkView } from '../../agent-status/child-work/agent-status-child-work-view'
 
@@ -75,6 +76,11 @@ export function structuredSessionBackgroundTasksView(
   // Commands and rewind follow the listed records, as the host's own admission does.
   const liveWork = children ? agentChildWorkLiveness(children) !== null : show
   const supportsStop = backgroundTasks?.supportsTaskStop === true
+  const providerSupportsStopAll = backgroundTasks?.supportsStopAll !== false
+  const unstoppableLiveWork = hasUnstoppableLiveChildWork(children, {
+    supportsTaskStop: supportsStop,
+    supportsStopAll: providerSupportsStopAll
+  })
   return {
     show,
     isMonitoring: turnId === null && liveWork,
@@ -88,9 +94,10 @@ export function structuredSessionBackgroundTasksView(
       : {}),
     supportsStop,
     // Missing supportsStopAll is legacy support; only explicit false means no untargeted Stop.
+    // At rest, unlisted or individually unstoppable live work can still be ended by stopping the agent.
     offersStopAll:
-      ((liveWork || incomplete) && !supportsStop && backgroundTasks?.supportsStopAll !== false) ||
-      (incomplete && turnId === null),
+      ((liveWork || incomplete) && !supportsStop && providerSupportsStopAll) ||
+      (turnId === null && (incomplete || unstoppableLiveWork)),
     incomplete,
     ...(backgroundTasks?.workerDock ? { workerDock: backgroundTasks.workerDock } : {})
   }

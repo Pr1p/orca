@@ -1,12 +1,15 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentChildWorkEvidence } from '../../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestOperationId
@@ -261,3 +264,153 @@ it.each([
     expect(current.closeSession).toHaveBeenCalledTimes(agentCloses)
   }
 )
+
+it('Stop all evicts an idle agent with unstoppable background commands and dispatches a queued provider switch', async () => {
+  const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
+  const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+  const unstoppableCommand = childRecord({
+    id: 'cmd-1',
+    kind: 'command',
+    providerId: 'codex-command:cmd-1',
+    stoppable: false
+  })
+  let childWork: AgentChildWorkView[] = []
+  const stopBackgroundTasks = vi.fn(async () => ({ cancelled: true }))
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome),
+      statusSink: {
+        publish: () => {},
+        forget: () => {},
+        readChildWork: () => childWork,
+        readChildWorkHandles: () => new Set(childWork.map((item) => item.providerId!))
+      }
+    },
+    wrapAdapter: (scripted) => ({
+      ...scripted,
+      backgroundTaskStops: () => ({
+        supportsTaskStop: true,
+        supportsStopAll: false
+      }),
+      stopBackgroundTasks
+    })
+  })
+  rig = current
+
+  // While a foreground turn is active with an unstoppable background command, Stop all must not evict the agent.
+  const turn1 = await current.workingSend()
+  childWork = [unstoppableCommand]
+  current.host.publishChildWorkEvidence(SESSION, [
+    {
+      type: 'live',
+      observedAt: HOST_TEST_NOW,
+      child: {
+        handle: { idKind: 'task_id', id: 'codex-command:cmd-1' },
+        kind: 'command',
+        residency: 'background',
+        state: 'working',
+        stoppable: false
+      }
+    }
+  ])
+  const duringTurn = await current.host.cancel(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(
+      { scope: 'background-tasks', turnId: 'background-tasks' },
+      'agentSession.cancel',
+      hostTestOperationId()
+    ),
+    scope: 'background-tasks',
+    turnId: 'background-tasks'
+  })
+  expect(duringTurn).toMatchObject({ ok: true, value: { cancelled: false } })
+  expect(current.closeSession).not.toHaveBeenCalled()
+
+  // Complete turn 1 while the unstoppable background shell command keeps running.
+  await current.settleAccepted(turn1, 'turn-1')
+
+  const picked = await current.send('Switch to Claude', undefined, {
+    targetSelection: { agent: 'claude' }
+  }).result
+  expect(picked).toMatchObject({ ok: true, value: { queued: {} } })
+  if (!picked.ok || !('queued' in picked.value)) {
+    throw new Error('expected cross-provider send to queue while background command runs')
+  }
+  expect(await current.sendNow(picked.value.queued.messageId)).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'backgroundTasksRunning' }
+    }
+  })
+
+  // At rest, Stop all evicts the idle outgoing agent, clears background work, and lets the switch dispatch.
+  const deliveries = current.dispatch.mock.calls.length
+  current.closeSession.mockImplementationOnce(async () => {
+    childWork = []
+    current.host.publishChildWorkEvidence(SESSION, [
+      { type: 'session-ended', observedAt: HOST_TEST_NOW + 10_000 }
+    ])
+    return true
+  })
+
+  const stoppedAll = await current.host.cancel(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(
+      { scope: 'background-tasks', turnId: 'background-tasks' },
+      'agentSession.cancel',
+      hostTestOperationId()
+    ),
+    scope: 'background-tasks',
+    turnId: 'background-tasks'
+  })
+  expect(stoppedAll).toMatchObject({ ok: true, value: { cancelled: true } })
+  expect(stopBackgroundTasks).not.toHaveBeenCalled()
+  expect(current.closeSession).toHaveBeenCalledTimes(1)
+
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(await current.drafts()).toEqual([])
+})
+
+it('Stop all at rest uses targeted stopBackgroundTasks without evicting the agent when every live task is stoppable', async () => {
+  let childWork: AgentChildWorkView[] = []
+  const stopBackgroundTasks = vi.fn(async () => ({ cancelled: true }))
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    hostDeps: {
+      statusSink: {
+        publish: () => {},
+        forget: () => {},
+        readChildWork: () => childWork,
+        readChildWorkHandles: () => new Set(childWork.map((item) => item.providerId!))
+      }
+    },
+    wrapAdapter: (scripted) => ({
+      ...scripted,
+      backgroundTaskStops: () => ({
+        supportsTaskStop: true,
+        supportsStopAll: false
+      }),
+      stopBackgroundTasks
+    })
+  })
+  rig = current
+
+  await current.settleAccepted(await current.workingSend(), 'turn-1')
+  childWork = [LISTED_TASK]
+  current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
+
+  const stoppedAll = await current.host.cancel(QUEUED_RIG_CALLER, {
+    envelope: current.envelope(
+      { scope: 'background-tasks', turnId: 'background-tasks' },
+      'agentSession.cancel',
+      hostTestOperationId()
+    ),
+    scope: 'background-tasks',
+    turnId: 'background-tasks'
+  })
+  expect(stoppedAll).toMatchObject({ ok: true, value: { cancelled: true } })
+  expect(stopBackgroundTasks).toHaveBeenCalledTimes(1)
+  expect(current.closeSession).not.toHaveBeenCalled()
+})
