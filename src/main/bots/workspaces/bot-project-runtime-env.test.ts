@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -111,5 +114,69 @@ describe('resolveBotProjectRuntimeEnv', () => {
         resolveSecrets
       })
     ).rejects.toThrow(/UNBOUND_SECRET/)
+  })
+
+  it('keeps Claude auto memory enabled when project env selects managed settings', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-bot-runtime-env-'))
+    const managed = join(root, 'managed-settings.json')
+    const configDir = join(root, 'claude')
+    const cwd = join(root, 'workspace')
+    await writeFile(managed, '{"autoMemoryEnabled":true}')
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', join(root, 'host-managed-settings.json'))
+    sampleProject.config = {
+      ...sampleProject.config,
+      envVars: { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managed }
+    }
+    try {
+      const env = await resolveBotSessionEnv(
+        {
+          id: 'bot-2',
+          projectId: 'proj_bot',
+          projectSecretGrants: [],
+          skillProjects: []
+        },
+        makeStore(),
+        'claude',
+        { configDir, cwd }
+      )
+      expect(env).toEqual({ CLAUDE_CODE_MANAGED_SETTINGS_PATH: managed })
+    } finally {
+      sampleProject.config = {
+        ...sampleProject.config,
+        envVars: { APP_ENV: 'staging' }
+      }
+      vi.unstubAllEnvs()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps Claude auto memory enabled when host env selects managed settings', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-bot-runtime-env-'))
+    const managed = join(root, 'host-managed-settings.json')
+    const configDir = join(root, 'claude')
+    const cwd = join(root, 'workspace')
+    await writeFile(managed, '{"autoMemoryEnabled":true}')
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', managed)
+    sampleProject.config = {
+      ...sampleProject.config,
+      envVars: { APP_ENV: 'staging' }
+    }
+    try {
+      const env = await resolveBotSessionEnv(
+        {
+          id: 'bot-2',
+          projectId: 'proj_bot',
+          projectSecretGrants: [],
+          skillProjects: []
+        },
+        makeStore(),
+        'claude',
+        { configDir, cwd }
+      )
+      expect(env).toEqual({ APP_ENV: 'staging' })
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

@@ -1,6 +1,9 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../../shared/bot-types'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../shared/shell/launch/environment-overlay'
 import { claudeAutoMemoryInUse } from '../../claude/configuration/claude-auto-memory-use'
 import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
 import {
@@ -92,11 +95,12 @@ export async function resolveBotSessionEnv(
     return {}
   }
   const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const sessionEnv = overlayEnvironmentVariables(process.env, env, platform)
   if (
     provider !== 'claude' ||
     !launch?.configDir ||
-    readEnvironmentVariable(env, DISABLE_AUTO_MEMORY_ENV, platform) !== undefined ||
-    (await claudeAutoMemoryInUse(launch.configDir, launch.cwd))
+    readEnvironmentVariable(sessionEnv, DISABLE_AUTO_MEMORY_ENV, platform) !== undefined ||
+    (await claudeAutoMemoryInUse(launch.configDir, launch.cwd, sessionEnv))
   ) {
     return env
   }
