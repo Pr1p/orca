@@ -2,6 +2,8 @@
 export function hostedReviewCreateErrorText(output: string): string {
   // Joining on one space also undoes glab's line wrapping, which can split "already exists".
   return output
+    .replace(/creating merge request for\s+\S+\s+into\s+\S+/gi, '')
+    .replace(/\b(?:source|target)_branch\s*:\s*\[[^\]]*\]/gi, '')
     .toLowerCase()
     .split(/\s+/)
     .filter((word) => !/[/"_-]/.test(word))
