@@ -11,7 +11,8 @@ import {
   fromSpaceWindowMessage,
   isSpaceWindowMessage,
   mergeSpaceWindowDeleteStates,
-  selectSpaceWindowAnalysis
+  selectSpaceWindowAnalysis,
+  type SpaceWindowState
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { applyDocumentTheme } from './app-shell/appearance/document-theme'
@@ -40,6 +41,7 @@ function SpaceWindowRoot(): React.JSX.Element {
 
   useEffect(() => {
     const api = window.api.workspaceSpace
+    let mainDeleteStates: SpaceWindowState['deleteStateByWorktreeId'] = {}
     const offState = api.onWindowState?.((message) => {
       if (!isSpaceWindowMessage(message)) {
         return
@@ -51,15 +53,19 @@ function SpaceWindowRoot(): React.JSX.Element {
         : null
       const currentScanning = useAppStore.getState().workspaceSpaceScanning
       const currentDeleteStates = useAppStore.getState().deleteStateByWorktreeId
+      const incomingDeleteStates = value.deleteStateByWorktreeId
+      const nextDeleteStates = mergeSpaceWindowDeleteStates(
+        currentDeleteStates,
+        incomingDeleteStates,
+        mainDeleteStates
+      )
+      mainDeleteStates = incomingDeleteStates
       const incomingAnalysis = value.workspaceSpaceAnalysis
         ? sanitizeDesktopWorkspaceSpaceAnalysis(value.workspaceSpaceAnalysis, value)
         : null
       useAppStore.setState({
         ...value,
-        deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
-          currentDeleteStates,
-          value.deleteStateByWorktreeId
-        ),
+        deleteStateByWorktreeId: nextDeleteStates,
         workspaceSpaceAnalysis: selectSpaceWindowAnalysis(currentAnalysis, incomingAnalysis),
         workspaceSpaceScanning: currentScanning || value.workspaceSpaceScanning,
         workspaceSpaceScanProgress: currentScanning

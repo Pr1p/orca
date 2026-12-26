@@ -66,11 +66,12 @@ export function fromSpaceWindowMessage(message: SpaceWindowMessage): SpaceWindow
 
 export function mergeSpaceWindowDeleteStates(
   local: Readonly<Record<string, WorktreeDeleteState>>,
-  incoming: Readonly<Record<string, WorktreeDeleteState>>
+  incoming: Readonly<Record<string, WorktreeDeleteState>>,
+  mainOwned: Readonly<Record<string, WorktreeDeleteState>>
 ): Record<string, WorktreeDeleteState> {
   const merged: Record<string, WorktreeDeleteState> = { ...incoming }
   for (const [key, state] of Object.entries(local)) {
-    if (state.isDeleting && !incoming[key]?.isDeleting) {
+    if (state.isDeleting && mainOwned[key] !== state) {
       merged[key] = state
     }
   }
