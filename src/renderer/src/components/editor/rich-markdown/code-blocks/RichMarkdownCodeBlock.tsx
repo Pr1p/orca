@@ -171,7 +171,9 @@ export function RichMarkdownCodeBlock({
           ))
         ) : (
           // Closed selects need only their selected option until the user requests the list.
-          <option value={language}>{getCodeBlockLanguageLabel(language)}</option>
+          <option value={getCodeBlockLanguageValue(language)}>
+            {getCodeBlockLanguageLabel(language)}
+          </option>
         )}
         {/* Preserve document languages absent from the built-in list. */}
         {languageListMounted && language && !isKnownCodeBlockLanguage(language) ? (

@@ -12,6 +12,13 @@ describe('rich markdown code block language values', () => {
     expect(isKnownCodeBlockLanguage('BASH')).toBe(true)
   })
 
+  it('uses the same canonical value for the deferred selected option', () => {
+    expect({
+      value: getCodeBlockLanguageValue('BASH'),
+      label: getCodeBlockLanguageLabel('BASH')
+    }).toEqual({ value: 'bash', label: 'Bash' })
+  })
+
   it('preserves arbitrary fence names', () => {
     expect(getCodeBlockLanguageValue('custom-lang')).toBe('custom-lang')
     expect(getCodeBlockLanguageLabel('custom-lang')).toBe('custom-lang')
