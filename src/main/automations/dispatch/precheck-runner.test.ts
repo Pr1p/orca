@@ -14,6 +14,8 @@ vi.mock('../../ssh/targets/ssh-target-registry', () => ({ getSshConnectionManage
 
 const { spawn: realSpawn } = await vi.importActual<typeof ChildProcessModule>('node:child_process')
 const originalPlatform = process.platform
+// POSIX process-group termination has no Windows equivalent.
+const skipWindowsProcessGroupTest = process.platform === 'win32'
 let orphanPid: number | null = null
 
 afterEach(() => {
@@ -47,7 +49,10 @@ const ROOTS = {
   )}], { stdio: "inherit" }).unref(); setInterval(() => {}, 1000)`
 }
 
-async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes'): Promise<{
+async function startPrecheckWithOrphan(
+  orphan: keyof typeof ROOTS = 'holds-pipes',
+  signal?: AbortSignal
+): Promise<{
   result: ReturnType<typeof runAutomationPrecheck>
   root: ChildProcess
 }> {
@@ -65,7 +70,8 @@ async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes
   })
   const result = runAutomationPrecheck({
     precheck: { command: 'start /b npm run dev', timeoutSeconds: 5 },
-    target: { type: 'local', cwd: process.cwd() }
+    target: { type: 'local', cwd: process.cwd() },
+    signal
   })
   const root = await spawned
   if (!root.stdout) {
@@ -95,7 +101,7 @@ function passKillGrace(): void {
   vi.useRealTimers()
 }
 
-it.skipIf(process.platform === 'win32')(
+it.skipIf(skipWindowsProcessGroupTest)(
   'keeps waiting for the POSIX group kill when an orphan ignores SIGTERM',
   async () => {
     const { result } = await startPrecheckWithOrphan()
@@ -110,5 +116,28 @@ it.skipIf(process.platform === 'win32')(
 
     passKillGrace()
     await expect(result).resolves.toMatchObject({ timedOut: true })
+  }
+)
+
+it.skipIf(skipWindowsProcessGroupTest)(
+  'kills the POSIX group when the launch is withdrawn',
+  async () => {
+    const controller = new AbortController()
+    const { result } = await startPrecheckWithOrphan('holds-pipes', controller.signal)
+    let settled = false
+    void result.then(() => {
+      settled = true
+    })
+
+    controller.abort(new Error('launch withdrawn'))
+    await flushTurns()
+    expect(settled).toBe(false)
+
+    passKillGrace()
+    await expect(result).resolves.toMatchObject({
+      timedOut: false,
+      error: 'launch withdrawn'
+    })
+    expect(() => process.kill(orphanPid!, 0)).toThrow()
   }
 )

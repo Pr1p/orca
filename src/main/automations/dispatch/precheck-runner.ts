@@ -118,13 +118,20 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
 async function runLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
-  env?: Readonly<Record<string, string>>
+  env?: Readonly<Record<string, string>>,
+  signal?: AbortSignal
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
+  if (signal?.aborted) {
+    return failedPrecheckResult(precheck, startedAt, errorMessage(signal.reason))
+  }
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
-      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt, env)
+      if (signal?.aborted) {
+        return failedPrecheckResult(precheck, startedAt, errorMessage(signal.reason))
+      }
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt, env, signal)
     } finally {
       await runner.cleanup?.()
     }
@@ -138,15 +145,18 @@ function spawnLocalPrecheck(
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
   command: string,
   startedAt: number,
-  env?: Readonly<Record<string, string>>
+  env?: Readonly<Record<string, string>>,
+  signal?: AbortSignal
 ): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let timedOut = false
+    let aborted = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
+    let onAbort: (() => void) | undefined
 
     const childEnv = { ...process.env, ...env }
     applyHostHookOrcaCliEnv(childEnv)
@@ -169,6 +179,9 @@ function spawnLocalPrecheck(
         clearTimeout(timeout)
         timeout = null
       }
+      if (onAbort) {
+        signal?.removeEventListener('abort', onAbort)
+      }
       resolve(
         createPrecheckResult({
           precheck,
@@ -190,10 +203,31 @@ function spawnLocalPrecheck(
       child.stderr?.destroy()
       settle(null, timeoutError)
     }
+    const settleAborted = (): void => {
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      settle(null, errorMessage(signal?.reason))
+    }
     const posixGroup =
       process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
 
+    onAbort = (): void => {
+      if (aborted || timedOut) {
+        return
+      }
+      aborted = true
+      if (posixGroup) {
+        void posixGroup.stop().then(settleAborted)
+        return
+      }
+      killWindowsPrecheckProcessTree(child)
+      settleAborted()
+    }
+
     timeout = setTimeout(() => {
+      if (aborted) {
+        return
+      }
       timedOut = true
       if (posixGroup) {
         void posixGroup.stop().then(settleTimedOut)
@@ -203,13 +237,22 @@ function spawnLocalPrecheck(
       settleTimedOut()
     }, timeoutMs)
 
+    if (signal?.aborted) {
+      onAbort()
+    } else {
+      signal?.addEventListener('abort', onAbort, { once: true })
+    }
     child.stdout?.on('data', stdout.write)
     child.stderr?.on('data', stderr.write)
     child.on('error', (error) => {
-      settle(null, error.message)
+      if (!timedOut && !aborted) {
+        settle(null, error.message)
+      } else if (posixGroup) {
+        posixGroup.close()
+      }
     })
     child.on('close', (code) => {
-      if (!timedOut) {
+      if (!timedOut && !aborted) {
         settle(typeof code === 'number' ? code : null, null)
       } else if (posixGroup) {
         posixGroup.close()
@@ -319,5 +362,5 @@ export async function runAutomationPrecheck(args: {
   if (args.target.type === 'ssh') {
     return await runSshPrecheck(args.precheck, args.target, args.signal)
   }
-  return await runLocalPrecheck(args.precheck, args.target, args.env)
+  return await runLocalPrecheck(args.precheck, args.target, args.env, args.signal)
 }
