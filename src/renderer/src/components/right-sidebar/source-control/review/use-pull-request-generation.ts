@@ -66,11 +66,15 @@ export function useSourceControlPullRequestGeneration({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  const activeWorktreeCopy = activeWorktreeId
+    ? resolveWorktreeGitCopyNow(activeWorktreeId, scope?.executionHostId)
+    : null
   const activePullRequestGenerationKey = getPullRequestGenerationRecordKey({
     worktreeId: activeWorktreeId,
     worktreePath,
     repoId: activeRepo?.id,
-    branch: branchName
+    branch: branchName,
+    ownerHostId: activeWorktreeCopy?.hostId ?? null
   })
   // Select only this owner's record so another worktree's generation cannot re-render this panel.
   const activePullRequestGenerationRecordCandidate = useSourceControlState((s) =>
