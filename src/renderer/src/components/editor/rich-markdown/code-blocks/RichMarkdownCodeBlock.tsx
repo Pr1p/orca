@@ -30,6 +30,7 @@ import {
 import {
   getCodeBlockLanguageLabel,
   getCodeBlockLanguages,
+  getCodeBlockLanguageValue,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
 
@@ -157,7 +158,7 @@ export function RichMarkdownCodeBlock({
         className="rich-markdown-code-block-lang"
         contentEditable={false}
         aria-label={t('components.native-chat.composer.codeLanguagePick', 'Code block language')}
-        value={language}
+        value={getCodeBlockLanguageValue(language)}
         onChange={onChange}
         onMouseDown={mountLanguageList}
         onFocus={mountLanguageList}
