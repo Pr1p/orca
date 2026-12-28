@@ -37,6 +37,22 @@ describe('CSV text mutations', () => {
       ['Coffee', '2,75']
     ])
   })
+  it('keeps semicolon detection when a quoted note gains a comma beside decimal prices', () => {
+    const document = parseCsvTextDocument(
+      'Item, size;Price, EUR;Notes, tags\nTea;1,25;"green"\nCoffee;2,50;"dark"',
+      ';'
+    )
+    const result = mutateCsvTextDocument(document, {
+      kind: 'cells',
+      edits: [{ row: 1, column: 2, value: 'green, loose' }]
+    })
+    expect(detectCsvDelimiter('prices.csv', result)).toBe(';')
+    expect(parseCsv(result, ';').rows).toEqual([
+      ['Item, size', 'Price, EUR', 'Notes, tags'],
+      ['Tea', '1,25', 'green, loose'],
+      ['Coffee', '2,50', 'dark']
+    ])
+  })
   it.each([
     [0, 'Price, EUR;Item\r\n1,50;Tea\r\n2;Coffee\r\n', '"2,75";Coffee', ['1,50', 'Tea']],
     [1, 'Item;Price, EUR\r\nTea;1,50\r\nCoffee;2\r\n', 'Coffee;"2,75"', ['Tea', '1,50']]
