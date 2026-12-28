@@ -69,7 +69,9 @@ export function TerminalFontSizeSetting({
             <Button
               variant="outline"
               size="icon-sm"
+              onPointerDown={() => setDraft(null)}
               onClick={() => {
+                setDraft(null)
                 updateSettings({ terminalFontSize: clampFontSize(fontSize - 1) })
               }}
               disabled={fontSize <= MIN_TERMINAL_FONT_SIZE}
@@ -102,7 +104,9 @@ export function TerminalFontSizeSetting({
             <Button
               variant="outline"
               size="icon-sm"
+              onPointerDown={() => setDraft(null)}
               onClick={() => {
+                setDraft(null)
                 updateSettings({ terminalFontSize: clampFontSize(fontSize + 1) })
               }}
               disabled={fontSize >= MAX_TERMINAL_FONT_SIZE}
