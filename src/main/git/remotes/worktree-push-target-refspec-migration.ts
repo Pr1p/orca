@@ -96,36 +96,40 @@ export async function migrateForkRemoteRefspecsWithExec(
     if (NEVER_MIGRATE_REMOTE_NAMES.has(remoteName)) {
       continue
     }
-    if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
-      continue
-    }
-    const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
-    const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
-    const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
-    if (branches.size === 0) {
-      // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
+    try {
+      if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
+        continue
+      }
+      const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
+      const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+      const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
+      if (branches.size === 0) {
+        // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
+        if (!wasWide) {
+          continue
+        }
+        await clearForkRemoteFetchRefspec(execGit, repoPath, remoteName)
+      } else {
+        for (const branch of branches) {
+          await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branch)
+        }
+      }
+      // Concurrent removal may leave config-only ghosts; recheck URL and repair best-effort without claiming a lock.
+      if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
+        await execGit(['config', '--remove-section', `remote.${remoteName}`], repoPath).catch(
+          () => {}
+        )
+        continue
+      }
       if (!wasWide) {
         continue
       }
-      await clearForkRemoteFetchRefspec(execGit, repoPath, remoteName)
-    } else {
-      for (const branch of branches) {
-        await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branch)
-      }
+      // Ref pruning is local and best-effort; fetch narrowing survives cleanup failure.
+      await pruneUntrackedForkRemoteRefs(execGit, repoPath, remoteName, branches).catch(() => [])
+      migrated.push(remoteName)
+    } catch (error) {
+      console.warn(`[worktrees] Failed to migrate fork remote ${remoteName} in ${repoPath}`, error)
     }
-    // Concurrent removal may leave config-only ghosts; recheck URL and repair best-effort without claiming a lock.
-    if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
-      await execGit(['config', '--remove-section', `remote.${remoteName}`], repoPath).catch(
-        () => {}
-      )
-      continue
-    }
-    if (!wasWide) {
-      continue
-    }
-    // Ref pruning is local and best-effort; fetch narrowing survives cleanup failure.
-    await pruneUntrackedForkRemoteRefs(execGit, repoPath, remoteName, branches).catch(() => [])
-    migrated.push(remoteName)
   }
   return migrated
 }
