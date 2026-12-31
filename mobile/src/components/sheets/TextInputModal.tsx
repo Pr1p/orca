@@ -76,7 +76,13 @@ export function TextInputModal({
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
+    <BottomDrawer
+      visible={visible}
+      // A tap beside the sheet keeps typed text; Cancel still drops it.
+      dismissible={value.trim() === defaultValue.trim()}
+      onClose={onCancel}
+      onAfterClose={onAfterClose}
+    >
       <TextInputSheetContent
         {...sheetProps}
         value={value}
