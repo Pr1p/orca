@@ -148,10 +148,20 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
     return watchBrowserExtensionPopupSize(
       contents,
       () => generation === watchGeneration && !window.isDestroyed(),
-      (size) =>
+      (size) => {
+        const zoomFactor = contents.getZoomFactor()
+        const cssSize = clampBrowserExtensionPopupSize(size)
         window.setBounds(
-          placeBrowserExtensionPopup(anchor, clampBrowserExtensionPopupSize(size), workArea)
+          placeBrowserExtensionPopup(
+            anchor,
+            {
+              width: Math.round(cssSize.width * zoomFactor),
+              height: Math.round(cssSize.height * zoomFactor)
+            },
+            workArea
+          )
         )
+      }
     )
   }
   contents.on('did-navigate', () => {
