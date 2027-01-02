@@ -51,6 +51,12 @@ export function AutomationDraftDecision({
         size="confirm"
         scrollable
         initialFocus="cancel"
+        onEscapeKeyDown={(event) => {
+          // A held Escape that opened this confirmation must not immediately dismiss it.
+          if (event.repeat) {
+            event.preventDefault()
+          }
+        }}
         onCloseAutoFocus={(event) => {
           if (trigger?.isConnected) {
             event.preventDefault()

@@ -278,6 +278,11 @@ export function AutomationEditorDialog({
         }}
         onCloseAutoFocus={() => returnFocusFromBody(openerRef.current)}
         onEscapeKeyDown={(event) => {
+          // A held Escape that closed Monaco Find or a nested picker must not also dismiss the editor.
+          if (event.repeat) {
+            event.preventDefault()
+            return
+          }
           // Radix listens on document; scope editor lookup through the dialog ref rather than currentTarget.
           const dialog =
             dialogContentRef.current ??
