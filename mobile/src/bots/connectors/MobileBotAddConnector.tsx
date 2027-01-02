@@ -149,17 +149,12 @@ export function MobileBotAddConnector(props: {
     BOT_MCP_APPS.filter((app) => app.category === category)
   )
   const { composio } = props
-  const activeBySlug = new Map(composio.active.map((app) => [app.slug, app]))
-  const added = (slug: string) => activeBySlug.has(slug)
+  const added = (slug: string) => composio.active.some((app) => app.slug === slug)
   const curated = new Map(composio.curated.map((app) => [app.slug, app]))
-  const mineComposio: readonly { slug: string; name: string }[] = [
-    ...composio.curated.filter((app) => added(app.slug)),
-    ...[...activeBySlug.values()].filter((app) => !curated.has(app.slug))
-  ]
   const mineCount =
     listed.filter((option) => option.added).length +
     mcpApps.filter((app) => props.apps.added.has(app.id)).length +
-    mineComposio.length
+    composio.active.length
   // On <bot> lapses once nothing is on it.
   const filter = picked === 'mine' && mineCount === 0 ? null : picked
   const shown = listed.filter(
@@ -185,19 +180,16 @@ export function MobileBotAddConnector(props: {
   )
   const apps: readonly { slug: string; name: string }[] = fromCatalog
     ? catalog.apps
-    : filter === 'mine'
-      ? mineComposio.filter((app) => {
+    : (filter === 'mine' ? composio.active : filter === null ? composio.curated : []).filter(
+        (app) => {
           const own = curated.get(app.slug)
-          return matchesSearch(own ? `${app.name} ${composioCuratedAppLine(own, t)}` : app.name)
-        })
-      : filter === null
-        ? composio.curated.filter(
-            (app) =>
-              // Unless signed in already: that sign-in is the bot's, listed as Added.
-              (!direct.has(app.slug) || added(app.slug)) &&
-              matchesSearch(`${app.name} ${composioCuratedAppLine(app, t)}`)
+          return (
+            // Unless signed in already: that sign-in is the bot's, listed as Added.
+            (!direct.has(app.slug) || added(app.slug)) &&
+            matchesSearch(own ? `${app.name} ${composioCuratedAppLine(own, t)}` : app.name)
           )
-        : []
+        }
+      )
   const appsShown =
     fromCatalog || browsing || filter === 'mine' || searchWords.length > 0
       ? apps
