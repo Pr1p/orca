@@ -80,7 +80,7 @@ export function fieldRoleOf(
   return field ? passwordFieldRoleIn(parsed, field) : null
 }
 
-/** Outermost `<form>` around the input, across shadow boundaries; the document when formless. */
+/** Outermost `<form>` around the control, across shadow boundaries; the document when formless. */
 export function formRootOf(element: Element): BrowserPasswordFormRoot {
   let outermost: HTMLFormElement | null = null
   let node: Node | null = element
@@ -90,8 +90,12 @@ export function formRootOf(element: Element): BrowserPasswordFormRoot {
     }
     node = node instanceof ShadowRoot ? node.host : node.parentNode
   }
-  if (!outermost && element instanceof HTMLInputElement && element.form) {
-    outermost = element.form
+  if (
+    !outermost &&
+    (element instanceof HTMLInputElement || element instanceof HTMLButtonElement) &&
+    element.form
+  ) {
+    return formRootOf(element.form)
   }
   return outermost ?? element.ownerDocument
 }
@@ -103,6 +107,41 @@ function controlText(element: Element): string {
   return `${element.textContent ?? ''} ${element.getAttribute('aria-label') ?? ''}`
 }
 
+function externalFormButtonText(root: HTMLFormElement): string {
+  if (!Element.prototype.getAttribute.call(root, 'id')) {
+    return ''
+  }
+  // A named field can shadow form.elements.
+  const controls: HTMLFormControlsCollection = Reflect.get(
+    HTMLFormElement.prototype,
+    'elements',
+    root
+  )
+  const parts: string[] = []
+  for (let i = 0; parts.length < FORMLESS_BUTTON_LIMIT; i++) {
+    const control = controls[i]
+    if (!control) {
+      break
+    }
+    if (Node.prototype.contains.call(root, control)) {
+      continue
+    }
+    // Visible text only: aria-label-only icon buttons stay pickerOnly via submitLabels.
+    const raw =
+      control instanceof HTMLButtonElement
+        ? (control.textContent ?? '')
+        : control instanceof HTMLInputElement &&
+            (control.type === 'submit' || control.type === 'button')
+          ? control.value
+          : ''
+    const text = raw.trim().slice(0, 100)
+    if (text) {
+      parts.push(text)
+    }
+  }
+  return parts.join(' ')
+}
+
 function formTextOf(root: BrowserPasswordFormRoot): string {
   if (root instanceof HTMLFormElement) {
     const buttonValues = Array.from(
@@ -110,7 +149,8 @@ function formTextOf(root: BrowserPasswordFormRoot): string {
     )
       .map(controlText)
       .join(' ')
-    return `${(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)} ${buttonValues}`.toLowerCase()
+    const externalButtons = externalFormButtonText(root)
+    return `${(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)} ${buttonValues} ${externalButtons}`.toLowerCase()
   }
   return Array.from(root.querySelectorAll(BUTTON_SELECTOR))
     .slice(0, FORMLESS_BUTTON_LIMIT)
