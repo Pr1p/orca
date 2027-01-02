@@ -320,6 +320,7 @@ export function ListRow({
           : { ...inertState, checked: selected, selected }
       }
       // The page reads only the aria form.
+      aria-busy={busy || undefined}
       aria-checked={selected ?? checked}
       aria-current={current || undefined}
       aria-expanded={expanded}

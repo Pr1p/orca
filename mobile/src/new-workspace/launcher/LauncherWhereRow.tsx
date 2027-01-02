@@ -173,6 +173,7 @@ function WhereLabel({
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={onPress ? { expanded: open } : undefined}
+      aria-expanded={onPress ? open : undefined}
       disabled={!onPress || disabled}
       onPress={onPress}
     >
