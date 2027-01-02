@@ -248,6 +248,57 @@ describe('AgentBrowserBridge', () => {
     ])
   })
 
+  it('rejects bare refs from another tab in exec element commands while allowing non-element operands', async () => {
+    const wc1 = mockWebContents(100, 'https://a.example', 'A')
+    const wc2 = mockWebContents(200, 'https://b.example', 'B')
+    webContentsFromIdMock.mockImplementation((id: number) =>
+      id === 100 ? wc1 : id === 200 ? wc2 : null
+    )
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      cb(
+        null,
+        JSON.stringify({
+          success: true,
+          data: command[0] === 'snapshot' ? { snapshot: '- button "Save" [ref=e2]' } : {}
+        })
+      )
+    })
+    const tabBridge = new AgentBrowserBridge(
+      mockBrowserManager(
+        new Map([
+          ['tab-1', 100],
+          ['tab-2', 200]
+        ])
+      )
+    )
+    tabBridge.setActiveTab(100)
+    await tabBridge.exec('snapshot')
+    await tabBridge.tabSwitch(1)
+
+    for (const stale of [
+      'tap e2',
+      'drag #src e2',
+      'get text e2',
+      'is visible e2',
+      'wait --timeout 5000 e2',
+      'screenshot --threshold 0.1 e2',
+      'frame e2'
+    ]) {
+      await expect(tabBridge.exec(stale), stale).rejects.toMatchObject({
+        code: 'browser_stale_ref'
+      })
+    }
+
+    for (const nonRef of [
+      'wait --text e2',
+      'get count e2',
+      'get attr #el e2',
+      'screenshot --full e2'
+    ]) {
+      await expect(tabBridge.exec(nonRef), nonRef).resolves.toEqual({})
+    }
+  })
+
   it('ignores subframe and aborted did-fail-load during reload and waits for main-frame load completion', async () => {
     const { EventEmitter } = await import('node:events')
     const emitter = new EventEmitter()
