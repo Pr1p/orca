@@ -13,7 +13,7 @@ export class AgentBrowserSession {
   // agent-browser keeps the `snapshot --delta` baseline in this session's daemon.
   private deltaBaseline = false
   private offlineState: AgentBrowserOfflineState | undefined
-  // True while `exec frame` has scoped agent-browser to a child iframe; clears on cross-document did-navigate or `frame main`.
+  // True while `exec frame` has scoped agent-browser to a child iframe; clears on cross-document did-navigate, `frame main`, or helper disconnect.
   private childFrameScope = false
   private stopWatchingFrameNavigation: (() => void) | undefined
 
@@ -90,6 +90,8 @@ export class AgentBrowserSession {
   forgetHelperState(): void {
     this.routes.forgetConnection()
     this.deltaBaseline = false
+    this.capturing = false
+    this.scopeToMainFrame()
   }
 
   scopeToMainFrame(): void {
