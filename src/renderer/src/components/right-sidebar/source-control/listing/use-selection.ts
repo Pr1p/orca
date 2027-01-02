@@ -200,8 +200,10 @@ export function useSourceControlSelection({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A menu or dialog that took this Escape has prevented it; only the top layer closes.
+      // A held Escape that closed it keeps the selection.
       if (
         e.key === 'Escape' &&
+        !e.repeat &&
         !e.defaultPrevented &&
         !isImeOwnedKeyboardEvent(e) &&
         selectedKeys.size > 0
