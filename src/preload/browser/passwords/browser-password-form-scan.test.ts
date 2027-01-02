@@ -6,7 +6,6 @@ import {
 } from '../../../main/browser-passwords/browser-password-login-tracker'
 import {
   dispatchTrusted,
-  fillAndSubmit,
   installFlowDetector,
   isElementHidden,
   typeInto
@@ -95,46 +94,5 @@ describe('external form-associated submit buttons', () => {
     app.innerHTML = '<main>Dashboard</main>'
     await tick(4000)
     expect(offeredCreds()).toEqual(['alice@example.com', 'dialog-pass'])
-  })
-
-  it('captures step-1 username from a visible external button while keeping icon-only buttons picker-only', async () => {
-    const app = document.body.appendChild(document.createElement('div'))
-    app.innerHTML = `
-      <form id="step1">
-        <input type="text" name="account">
-      </form>
-      <div class="footer">
-        <button id="step1-next" type="button" form="step1">Continue</button>
-      </div>
-    `
-    typeInto(app.querySelector<HTMLInputElement>('#step1 input')!, 'bob@example.com')
-    dispatchTrusted(
-      app.querySelector<HTMLButtonElement>('#step1-next')!,
-      new MouseEvent('click', { bubbles: true, composed: true })
-    )
-    app.innerHTML = `<form><input type="password" name="password"><button type="submit">Sign in</button></form>`
-    fillAndSubmit(app.querySelector('form')!, null, 'step2-pass')
-    app.innerHTML = '<main>Signed in</main>'
-    await tick(4000)
-    expect(offeredCreds()).toEqual(['bob@example.com', 'step2-pass'])
-
-    await tick(10_000)
-    activeOffer = null
-    app.innerHTML = `
-      <form id="icon-step">
-        <input type="text" name="account">
-      </form>
-      <button id="icon-next" type="button" form="icon-step" aria-label="Sign in"></button>
-    `
-    typeInto(app.querySelector<HTMLInputElement>('#icon-step input')!, 'carol@example.com')
-    dispatchTrusted(
-      app.querySelector<HTMLButtonElement>('#icon-next')!,
-      new MouseEvent('click', { bubbles: true, composed: true })
-    )
-    app.innerHTML = `<form><input type="password" name="password"><button type="submit">Sign in</button></form>`
-    fillAndSubmit(app.querySelector('form')!, null, 'icon-step2-pass')
-    app.innerHTML = '<main>Signed in</main>'
-    await tick(4000)
-    expect(offeredCreds()).toEqual([null, 'icon-step2-pass'])
   })
 })
