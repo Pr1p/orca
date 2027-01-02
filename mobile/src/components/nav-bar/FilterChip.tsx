@@ -40,6 +40,7 @@ export function FilterChip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
+      aria-pressed={active}
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
       style={({ pressed }) => [
         styles.touch,

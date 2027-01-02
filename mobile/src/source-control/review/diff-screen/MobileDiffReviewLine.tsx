@@ -165,6 +165,7 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
         onPress={selectLine}
         accessibilityRole={canComment ? 'button' : 'text'}
         accessibilityState={canComment ? { selected } : undefined}
+        aria-pressed={canComment ? selected : undefined}
         accessibilityLabel={
           canComment && line.newLineNumber !== undefined
             ? t('components.diffReviewLine.selectLine', 'Select line {{number}}', {

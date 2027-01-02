@@ -79,6 +79,7 @@ function PickTime(props: Parameters<typeof ThreadPickTimeSheet>[0]) {
                 accessibilityRole="button"
                 accessibilityLabel={fullDay.format(date)}
                 accessibilityState={{ selected: picked, disabled: past }}
+                aria-pressed={picked}
               >
                 <View style={[styles.dayFace, picked && styles.dayFacePicked]}>
                   <Text
