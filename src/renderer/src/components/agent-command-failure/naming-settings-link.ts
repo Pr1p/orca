@@ -183,6 +183,6 @@ export function chatNamingSettingsTarget(
  */
 export function openNamingSettings(target: SettingsNavigationTarget): void {
   const store = useAppStore.getState()
-  store.openSettingsPage()
   store.openSettingsTarget({ ...target, focusFirstControl: true })
+  store.openSettingsPage()
 }
