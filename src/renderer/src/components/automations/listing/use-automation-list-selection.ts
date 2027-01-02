@@ -11,6 +11,18 @@ import type { AutomationListViewItem } from './automation-list-view'
 
 const getRowKey = (row: AutomationListRow): string => row.key
 
+function isEditableEscapeTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    (target.getAttribute('data-escape-clears-value') === 'true' ||
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable) ||
+      target.matches('[contenteditable="true"], [contenteditable=""]'))
+  )
+}
+
 /** Cmd/Ctrl- and Shift-click over the rows as drawn; other apps' automations stay out. */
 export function useAutomationListSelection(
   orderedItems: readonly AutomationListViewItem[],
@@ -56,13 +68,15 @@ export function useAutomationListSelection(
     if (!hasSelection) {
       return
     }
-    // Escape leaves the page otherwise.
+    // Escape leaves the page otherwise; a held Escape or a focused field owns it first.
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         !event.defaultPrevented &&
         !isImeOwnedKeyboardEvent(event) &&
-        !hasVisibleOverlay()
+        !hasVisibleOverlay() &&
+        !isEditableEscapeTarget(event.target)
       ) {
         event.preventDefault()
         clearSelection()
