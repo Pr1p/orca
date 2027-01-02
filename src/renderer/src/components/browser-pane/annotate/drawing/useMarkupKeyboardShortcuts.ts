@@ -98,6 +98,10 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
       }
       event.preventDefault()
       event.stopPropagation()
+      // A held Escape stops at the text or popover it closed; it does not also leave the drawing.
+      if (event.repeat) {
+        return
+      }
       if (pendingText) {
         setPendingText(null)
       } else if (!ownerPageId || !interceptAnnotateEscape(ownerPageId)) {
