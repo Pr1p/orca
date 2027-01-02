@@ -262,7 +262,8 @@ function DialogContent({
         }}
         onCloseAutoFocus={(event) => handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)}
         onEscapeKeyDown={(event) => {
-          if (busy) {
+          // A held Escape that closed something inside, or opened this dialog, stops there.
+          if (busy || event.repeat) {
             event.preventDefault()
             return
           }
