@@ -22,22 +22,23 @@ function HostListSearchInput({
   value,
   onChange,
   inputRef,
-  onKeyDown
+  onKeyDown,
+  label
 }: {
   value: string
   onChange: (value: string) => void
   inputRef?: React.RefObject<HTMLInputElement | null>
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>
+  label: string
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
     <Input
       ref={inputRef}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={onKeyDown}
-      placeholder={searchHostsLabel(t)}
-      aria-label={searchHostsLabel(t)}
+      placeholder={label}
+      aria-label={label}
       className="h-7"
     />
   )
@@ -47,17 +48,21 @@ function HostListSearchInput({
 export function HostListSearchField({
   value,
   onChange,
-  inMenu = false
+  inMenu = false,
+  label
 }: {
   value: string
   onChange: (value: string) => void
   inMenu?: boolean
+  label?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
+  const searchLabel = label ?? searchHostsLabel(t)
   if (!inMenu) {
     return (
       <div className="p-1">
-        <HostListSearchInput value={value} onChange={onChange} />
+        <HostListSearchInput value={value} onChange={onChange} label={searchLabel} />
       </div>
     )
   }
@@ -74,6 +79,7 @@ export function HostListSearchField({
         value={value}
         onChange={onChange}
         inputRef={inputRef}
+        label={searchLabel}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) {
             event.stopPropagation()
