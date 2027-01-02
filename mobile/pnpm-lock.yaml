@@ -178,7 +178,7 @@ patchedDependencies:
   expo-router@58.1.0: fab44bb6bffb3c44f12f9d19c485cf36c740adffce5d8bcba0f265af042b2f82
   expo-task-manager@58.0.15: 717da45de38804c934adaf666d31b1271834210fea32bf052ed9408787422f84
   react-native-gesture-handler@3.4.0: 95cdc761c414c82017e83503b4529c11b96fd01560572189de12fc5bb5b41154
-  react-native-libsodium@1.7.0: e46ed1b8a9457ecdf094ecaaac179ecd2c1acb82d068e15687c1ba26902d8d3b
+  react-native-libsodium@1.7.0: d39189c36bcb5f5401abd5a952eb2ce2be069057c2742b8dd7ecddf15fb426cb
   react-native-web@0.21.4: 0c10882bdf6d41f4bac779b208cf228d6d6f52c8699dcb4a5fb14d8c9c6a4a31
   react-native-webview@14.0.1: d6807755ae92e65868534baef3aa3a33a644cc95c7e913e2ea35139551c44e9f
   react-native@0.88.2: b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e
@@ -345,7 +345,7 @@ importers:
         version: 3.4.0(patch_hash=95cdc761c414c82017e83503b4529c11b96fd01560572189de12fc5bb5b41154)(@types/react@19.3.4)(react-native@0.88.2(patch_hash=b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
       react-native-libsodium:
         specifier: 1.7.0
-        version: 1.7.0(patch_hash=e46ed1b8a9457ecdf094ecaaac179ecd2c1acb82d068e15687c1ba26902d8d3b)(@types/react@19.3.4)(react-native@0.88.2(patch_hash=b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
+        version: 1.7.0(patch_hash=d39189c36bcb5f5401abd5a952eb2ce2be069057c2742b8dd7ecddf15fb426cb)(@types/react@19.3.4)(react-native@0.88.2(patch_hash=b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
       react-native-reanimated:
         specifier: 4.7.1
         version: 4.7.1(85ca108642e888f89c2890295d7c5f76)
@@ -14656,7 +14656,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  react-native-libsodium@1.7.0(patch_hash=e46ed1b8a9457ecdf094ecaaac179ecd2c1acb82d068e15687c1ba26902d8d3b)(@types/react@19.3.4)(react-native@0.88.2(patch_hash=b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1):
+  react-native-libsodium@1.7.0(patch_hash=d39189c36bcb5f5401abd5a952eb2ce2be069057c2742b8dd7ecddf15fb426cb)(@types/react@19.3.4)(react-native@0.88.2(patch_hash=b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1):
     dependencies:
       '@noble/hashes': 1.8.2
       libsodium-wrappers: 0.8.4

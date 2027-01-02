@@ -120,6 +120,7 @@
       "./plugins/android-websocket-writes.js",
       "./plugins/android-release-signing.js",
       "./plugins/android-dependency-constraints.js",
+      "./plugins/android-windows-cmake-staging.js",
       "./plugins/android-navigation-bar-theme.js",
       "./plugins/android-device-transfer-rules.js",
       "./plugins/android-retired-app-name.js",
