@@ -3,7 +3,10 @@ import type { ReactNode } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
 import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
 import { botMcpAppUrl } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
-import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-curated-apps'
+import {
+  COMPOSIO_CURATED_APPS,
+  composioAppName
+} from '../../../../src/shared/composio/composio-curated-apps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -34,6 +37,15 @@ export function MobileBotConnectorsAddPage(props: {
     // A sign-in still under way finishes in the browser.
     (connection) => connection.status !== 'pending'
   )
+  const activeComposio = new Map<string, { slug: string; name: string }>()
+  for (const connection of signIns) {
+    if (connection.status === 'active' && !activeComposio.has(connection.app)) {
+      activeComposio.set(connection.app, {
+        slug: connection.app,
+        name: composioAppName(connection.app, connection.name)
+      })
+    }
+  }
   // As the desktop's Add to <bot>: only a URL server counts as the app, never a command of its name.
   const appTools = (props.tools.tools?.own ?? []).filter(isBotAppTool)
   const setUpSlack = (teamId: string | undefined) =>
@@ -94,9 +106,7 @@ export function MobileBotConnectorsAddPage(props: {
       ]}
       composio={{
         curated: COMPOSIO_CURATED_APPS,
-        active: signIns
-          .filter((connection) => connection.status === 'active')
-          .map((connection) => connection.app),
+        active: [...activeComposio.values()],
         catalog:
           props.composio.status?.key === 'ok'
             ? { client: props.client, botId: props.bot.id }
