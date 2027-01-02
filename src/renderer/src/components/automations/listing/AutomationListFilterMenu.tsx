@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { recomputeOn } from '@/lib/recompute-on'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -39,6 +40,36 @@ import {
 } from './automation-list-view'
 
 const EMPTY_CUSTOM_AGENTS: readonly { id: string; name: string }[] = []
+const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
+
+function handleAgentSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
+  if (isImeOwnedKeyboardEvent(event)) {
+    event.stopPropagation()
+    return
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    event.stopPropagation()
+    const menu = event.currentTarget.closest('[role="menu"]')
+    const item = event.currentTarget.closest<HTMLElement>(MENU_ITEM_SELECTOR)
+    if (!menu || !item) {
+      return
+    }
+    const items = Array.from(menu.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)).filter(
+      (candidate) => !candidate.hasAttribute('data-disabled')
+    )
+    items[items.indexOf(item) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
+    return
+  }
+  // Why: letters, Space, Enter and caret arrows belong to the input, not menu typeahead or submenu close.
+  if (
+    event.key !== 'Escape' &&
+    event.key !== 'Tab' &&
+    !(event.key === 'ArrowLeft' && event.currentTarget.value === '')
+  ) {
+    event.stopPropagation()
+  }
+}
 
 export function AutomationListFilterPills({
   filter,
@@ -206,6 +237,7 @@ export function AutomationListFilterMenu({
     useAppStoreKey('settings', (settings) => settings?.customAcpAgents) ?? EMPTY_CUSTOM_AGENTS
   const selectedAgentIds = filter.agentIds
   const [agentQuery, setAgentQuery] = React.useState('')
+  const agentSearchInputRef = React.useRef<HTMLInputElement>(null)
   const filteredAgents = recomputeOn([agentsVersion], () =>
     filterAutomationAgentOptions(customAgents, agentQuery, {
       selectedHostKeys,
@@ -312,16 +344,24 @@ export function AutomationListFilterMenu({
         <DropdownMenuSub onOpenChange={(open) => !open && setAgentQuery('')}>
           <DropdownMenuSubTrigger>{agentLabel}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-80 overflow-y-auto scrollbar-sleek">
-            <div className="p-1">
+            <DropdownMenuItem
+              onSelect={(event) => event.preventDefault()}
+              onFocus={(event) => {
+                if (event.target === event.currentTarget) {
+                  agentSearchInputRef.current?.focus()
+                }
+              }}
+              onPointerMove={(event) => {
+                if (document.activeElement === agentSearchInputRef.current) {
+                  event.preventDefault()
+                }
+              }}
+            >
               <Input
+                ref={agentSearchInputRef}
                 value={agentQuery}
                 onChange={(event) => setAgentQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape' && event.key !== 'Tab') {
-                    event.stopPropagation()
-                  }
-                }}
-                onPointerDown={(event) => event.stopPropagation()}
+                onKeyDown={handleAgentSearchKeyDown}
                 placeholder={t(
                   'auto.components.automations.AutomationListFilterMenu.926e785e4d',
                   'Search agents...'
@@ -332,7 +372,7 @@ export function AutomationListFilterMenu({
                 )}
                 className="h-7 px-2 text-xs"
               />
-            </div>
+            </DropdownMenuItem>
             <DropdownMenuCheckboxItem
               checked={selectedAgentIds.length === 0}
               onCheckedChange={() => onChange({ ...filter, agentIds: [] })}
