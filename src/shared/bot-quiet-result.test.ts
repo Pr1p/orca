@@ -323,3 +323,16 @@ it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming',
 it('never leaves a real answer that starts with the marker out of a preview', () => {
   expect(assistantReplyProse([{ type: 'text', text: 'NO_REPLY=false' }])).toBe('NO_REPLY=false')
 })
+
+it('preserves NO_REPLY inside a blockquoted fence and strips it after the fence closes', () => {
+  const row = {
+    botAnswer: true,
+    streaming: false,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  expect(quietBotAnswer('> ```\n> Done. NO_REPLY', row).words).toBe('> ```\n> Done. NO_REPLY')
+  expect(quietBotAnswer('> ```\n> Done. NO_REPLY\n> ```\n> Done. NO_REPLY', row).words).toBe(
+    '> ```\n> Done. NO_REPLY\n> ```\n> Done.'
+  )
+})

@@ -58,11 +58,12 @@ class ChatCodeLineReader {
 
   /** Whether the next line is code. */
   isCode(text: string): boolean {
-    if (this.html.insideBlock || (this.fences.insideFence && this.quoteDepth > 0)) {
+    const inQuotedFence = this.fences.insideFence && this.quoteDepth > 0
+    if (this.html.insideBlock || inQuotedFence) {
       const { depth, rest } = splitBlockquotePrefix(text.trimStart())
       if (!this.leavesContainer(text, depth, rest)) {
         this.continueBlock(text, depth, rest)
-        return false
+        return inQuotedFence
       }
       this.closeBlock()
     }
