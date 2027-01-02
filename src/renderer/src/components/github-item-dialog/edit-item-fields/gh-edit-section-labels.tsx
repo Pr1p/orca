@@ -48,6 +48,7 @@ function LabelOptions({
             <button
               key={label}
               type="button"
+              aria-pressed={selected.includes(label)}
               onClick={() => onToggle(label)}
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
             >
