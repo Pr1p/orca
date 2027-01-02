@@ -467,6 +467,73 @@ describe('remote saves larger than one RPC request', () => {
     ).rejects.toThrow('closed the connection')
   })
 
+  it('keeps a one-request guarded remote save whose reply was lost only when opted in, sent, and valid UTF-8', async () => {
+    const text = 'small saved text\n'
+    const lost = fail('remote_runtime_unavailable', 'Remote Orca runtime closed the connection.')
+    const save = (host: {
+      disk: string | Buffer
+      writes: boolean
+      reply: unknown
+      status?: unknown
+      content?: string
+      precondition?: FileWriteDiskPrecondition
+      recover?: boolean
+    }) => {
+      clearRuntimeCompatibilityCache('env-1')
+      serveRemoteFile('small.txt', { bytes: Buffer.from(host.disk) })
+      runtimeEnvironmentTransportCall.mockImplementation((request: RuntimeRpcRequest) => {
+        const params = isSaveParams(request.params) ? request.params : {}
+        if (request.method === 'status.get') {
+          return Promise.resolve(host.status ?? createCompatibleRuntimeStatusResponse())
+        }
+        if (request.method === 'files.writeIfUnchanged') {
+          if (host.writes) {
+            serveRemoteFile('small.txt', { bytes: Buffer.from(host.content ?? text) })
+          }
+          return Promise.resolve(host.reply)
+        }
+        return params.relativePath === 'small.txt'
+          ? runtimeEnvironmentCall(request)
+          : Promise.resolve(fail('runtime_error', 'ENOENT'))
+      })
+      return writeRuntimeFile(
+        { target: remote('small.txt').target, worktreeId: 'wt-1', worktreePath: '/remote/repo' },
+        '/remote/repo/small.txt',
+        host.content ?? text,
+        undefined,
+        host.precondition ?? { expectedSignature: getDiskBaselineSignature('old') },
+        undefined,
+        // Undo passes no options, so its step leaves them out to pin the default.
+        host.recover === false ? undefined : { recoverLostReply: true }
+      )
+    }
+
+    await expect(save({ disk: 'old', writes: true, reply: lost })).resolves.toEqual({ ok: true })
+    // Explorer Undo restores a deleted file without opting in: matching text from another writer must not count as its restore.
+    await expect(
+      save({
+        disk: text,
+        writes: false,
+        reply: lost,
+        recover: false,
+        precondition: missingOrIdenticalPrecondition(text)
+      })
+    ).rejects.toThrow('closed the connection')
+    // A connection drop during status.get happens before the write is sent.
+    await expect(
+      save({ disk: text, writes: false, status: lost, reply: ok({ ok: true }) })
+    ).rejects.toThrow('closed the connection')
+    // A malformed byte decodes to U+FFFD and would match a sent U+FFFD; bytes are not proven.
+    await expect(
+      save({
+        disk: Buffer.concat([Buffer.from(text), Buffer.from([0xff])]),
+        writes: false,
+        reply: lost,
+        content: `${text}\uFFFD`
+      })
+    ).rejects.toThrow('closed the connection')
+  })
+
   it('never writes under a stale kept status and lands once after a fresh probe', async () => {
     replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 1 }])
     markRuntimeEnvironmentCompatible(

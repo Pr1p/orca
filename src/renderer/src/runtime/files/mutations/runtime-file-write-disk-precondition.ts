@@ -82,16 +82,20 @@ export async function writeRemoteFileIfUnchanged(
   content: string,
   params: RemoteFileWriteParams,
   precondition: FileWriteDiskPrecondition,
-  beforeSend?: (provenRuntimeId?: string) => void
+  beforeSend?: (provenRuntimeId?: string) => void,
+  /** See `writeRuntimeFile`: a matching read-back is not proof for every writer. */
+  recoverLostReply = false
 ): Promise<FileWriteResult> {
   // Why once per save: a retry may follow a reconnect, never a re-pair to another host.
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(context.target.environmentId)
+  let writeSent = false
   try {
     return parseFileWriteResult(
       await callRuntimeFileMutationWithCapabilities<unknown>(
         context.target,
         'files.write',
         async (capabilities, runtimeId) => {
+          writeSent = false
           if (hostEnforcesPrecondition(capabilities, precondition)) {
             return {
               method: FILE_WRITE_IF_UNCHANGED_METHOD,
@@ -123,15 +127,22 @@ export async function writeRemoteFileIfUnchanged(
         },
         15_000,
         pairingRevision,
-        beforeSend,
+        (provenRuntimeId) => {
+          beforeSend?.(provenRuntimeId)
+          writeSent = true
+        },
         context.expectedEnvironmentRuntimeId
       )
     )
   } catch (error) {
     // Why: a reply lost to the transport may follow a write that landed; keeping it avoids refusing the next save.
     if (
+      recoverLostReply &&
+      writeSent &&
       isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)) &&
-      (await diskHoldsWrittenContent(context, filePath, content, pairingRevision))
+      (await diskHoldsWrittenContent(context, filePath, content, pairingRevision, {
+        refuseReplacementCharacter: true
+      }))
     ) {
       return FILE_WRITE_OK
     }

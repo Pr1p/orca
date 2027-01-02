@@ -104,7 +104,8 @@ export async function writeRuntimeFile(
     content,
     params,
     diskPrecondition,
-    beforeSend
+    beforeSend,
+    options?.recoverLostReply
   )
 }
 
