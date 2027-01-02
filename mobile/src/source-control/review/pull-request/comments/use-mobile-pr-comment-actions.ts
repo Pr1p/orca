@@ -327,7 +327,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     ready,
     hasPendingWrites: useCallback(() => inFlightRef.current.size > 0, []),
     error:
-      refusedPr === pr
+      refusedPr !== null && refusedPr === pr
         ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
         : typeof error === 'string' || error === null
           ? error
