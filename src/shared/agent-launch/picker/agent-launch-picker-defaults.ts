@@ -25,11 +25,12 @@ export function agentPickerChoiceSeeds(
   agent: TuiAgent,
   settings: AgentPickerDefaultSettings | null | undefined,
   source: 'configured' | 'chat' = 'configured'
-): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
+): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments' | 'ownProviders'> {
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
   const { model, permissionMode, ...options } =
     structuredLaunchSeedOptions(settings, agent, source) ?? {}
   return {
+    ...(agent === 'codex' && source === 'chat' ? { ownProviders: true } : {}),
     terminal: profile.choices,
     structured: {
       ...(model ? { model } : {}),
