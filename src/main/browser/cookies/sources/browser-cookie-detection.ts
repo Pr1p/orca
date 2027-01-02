@@ -45,14 +45,22 @@ export function selectFirefox(
     return null
   }
   if (options?.requireCookies === false) {
-    return scan.browser
+    if (!options.cookiesOnly) {
+      return scan.browser
+    }
+    return {
+      ...scan.browser,
+      profiles: scan.browser.profiles.filter((profile) => profile.available?.cookies)
+    }
   }
   if (!scan.hasCookies) {
     return null
   }
   return {
     ...scan.browser,
-    profiles: scan.browser.profiles.map(({ name, directory }) => ({ name, directory }))
+    profiles: scan.browser.profiles
+      .filter((profile) => profile.available?.cookies)
+      .map(({ name, directory }) => ({ name, directory }))
   }
 }
 
@@ -236,7 +244,7 @@ export async function detectChromiumBrowser(
     const profileDir = join(root, profile.directory)
     const [cookiesPath, passwords, history, extensions] = await Promise.all([
       resolveChromiumCookiesPathAsync(profileDir),
-      !cookiesOnly && hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
+      includeOtherData && hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
       includeOtherData && hasRegularFile(join(profileDir, 'History')),
       includeOtherData && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
     ])
@@ -291,7 +299,7 @@ export async function detectChromiumBrowser(
     keychainAccount: browser.keychainAccount,
     cookiesPath:
       defaultEntry.cookiesPath ?? join(root, defaultEntry.profile.directory, 'Network', 'Cookies'),
-    profiles: eligibleEntries.map(({ profile, available }) =>
+    profiles: (requireCookies ? withCookies : eligibleEntries).map(({ profile, available }) =>
       requireCookies ? profile : { ...profile, available }
     ),
     selectedProfile: defaultEntry.profile.directory,
