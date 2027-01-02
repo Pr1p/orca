@@ -106,7 +106,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   } = input
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [errors, setErrors] = useState<
-    ReadonlyMap<string | null, string | { kind: 'actionFailed' | 'disconnected' }>
+    ReadonlyMap<string | null, string | { kind: 'actionFailed' }>
   >(() => new Map())
   const [postedIds, setPostedIds] = useState<readonly number[]>([])
   // Guard against overlapping fires of the same key (double-tap before the write settles).
@@ -120,22 +120,8 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const pr = draftKey(null)
   const onPr = useCallback((key: string) => JSON.stringify([pr, key]), [pr])
   const error = errors.get(pr) ?? null
-  const hasDisconnected = [...errors.values()].some(
-    (entry) => typeof entry === 'object' && entry.kind === 'disconnected'
-  )
-  useRefusalExpiry(hasDisconnected, ready, () =>
-    setErrors((prev) => {
-      let changed = false
-      const next = new Map(prev)
-      for (const [key, entry] of next) {
-        if (typeof entry === 'object' && entry.kind === 'disconnected') {
-          next.delete(key)
-          changed = true
-        }
-      }
-      return changed ? next : prev
-    })
-  )
+  const [refusedPr, setRefusedPr] = useState<string | null>(null)
+  useRefusalExpiry(refusedPr !== null, ready, () => setRefusedPr(null))
   const { pendingPosts, showPending } = usePendingPrPosts(pr)
 
   const setBusy = useCallback((key: string, busy: boolean) => {
@@ -169,7 +155,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       }
       if (!ready) {
         triggerError()
-        setErrors((prev) => new Map(prev).set(pr, { kind: 'disconnected' }))
+        setRefusedPr(pr)
         return false
       }
       inFlightRef.current.add(held)
@@ -341,10 +327,10 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     ready,
     hasPendingWrites: useCallback(() => inFlightRef.current.size > 0, []),
     error:
-      typeof error === 'string' || error === null
-        ? error
-        : error.kind === 'disconnected'
-          ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
+      refusedPr === pr
+        ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
+        : typeof error === 'string' || error === null
+          ? error
           : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
     clearError,
     isRootBusy: busyKeys.has(onPr(ROOT_KEY)),
