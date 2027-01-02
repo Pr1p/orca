@@ -119,6 +119,7 @@ export function TaskPageGitHubReviewerPicker({
           <button
             type="button"
             {...highlightProps}
+            aria-pressed={selected}
             className={cn(
               'flex min-h-10 w-full items-center gap-2 border-b border-border/50 px-3 py-2 text-left text-[13px] outline-none last:border-b-0 hover:bg-accent/70',
               active && 'bg-accent text-accent-foreground',

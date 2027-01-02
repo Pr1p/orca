@@ -83,6 +83,7 @@ export function GitHubIssueLabelSelector({
               <button
                 key={label}
                 type="button"
+                aria-pressed={selectedSet.has(label)}
                 onClick={() => toggleLabel(label)}
                 className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
               >
@@ -185,6 +186,7 @@ export function GitHubIssueAssigneeSelector({
                 <button
                   key={assignee.login}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => toggleAssignee(assignee)}
                   className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
                 >

@@ -185,6 +185,7 @@ export function GHAssigneesCell({
               <button
                 key={user.login}
                 type="button"
+                aria-pressed={isOn}
                 disabled={pendingLogin !== null}
                 className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted/50 disabled:opacity-60"
                 onClick={(event) => {
