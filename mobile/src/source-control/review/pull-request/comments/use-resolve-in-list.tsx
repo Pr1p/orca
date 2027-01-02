@@ -50,8 +50,11 @@ export function useResolveInList(
   }
 
   const toggleResolve = async (group: PRCommentGroup): Promise<boolean> => {
-    if (!actions || !ready) {
+    if (!actions) {
       return false
+    }
+    if (!ready) {
+      return actions.toggleResolve(getPRCommentGroupRoot(group))
     }
     // While a gap closes the rows below slide under the finger: a tap there was meant for the row that left.
     if (Date.now() < moving.current.until && placeOf(group) >= moving.current.from) {

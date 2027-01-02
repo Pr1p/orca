@@ -5,6 +5,7 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { useHostMutation } from '../../../../query/host-mutation'
+import { useRefusalExpiry } from '../../../../query/offline-refusal'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -105,7 +106,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   } = input
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [errors, setErrors] = useState<
-    ReadonlyMap<string | null, string | { kind: 'actionFailed' }>
+    ReadonlyMap<string | null, string | { kind: 'actionFailed' | 'disconnected' }>
   >(() => new Map())
   const [postedIds, setPostedIds] = useState<readonly number[]>([])
   // Guard against overlapping fires of the same key (double-tap before the write settles).
@@ -119,6 +120,22 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const pr = draftKey(null)
   const onPr = useCallback((key: string) => JSON.stringify([pr, key]), [pr])
   const error = errors.get(pr) ?? null
+  const hasDisconnected = [...errors.values()].some(
+    (entry) => typeof entry === 'object' && entry.kind === 'disconnected'
+  )
+  useRefusalExpiry(hasDisconnected, ready, () =>
+    setErrors((prev) => {
+      let changed = false
+      const next = new Map(prev)
+      for (const [key, entry] of next) {
+        if (typeof entry === 'object' && entry.kind === 'disconnected') {
+          next.delete(key)
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  )
   const { pendingPosts, showPending } = usePendingPrPosts(pr)
 
   const setBusy = useCallback((key: string, busy: boolean) => {
@@ -147,7 +164,12 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const run = useCallback(
     async (key: string, change: PrCommentWrite): Promise<boolean> => {
       const held = onPr(key)
-      if (!ready || inFlightRef.current.has(held)) {
+      if (inFlightRef.current.has(held)) {
+        return false
+      }
+      if (!ready) {
+        triggerError()
+        setErrors((prev) => new Map(prev).set(pr, { kind: 'disconnected' }))
         return false
       }
       inFlightRef.current.add(held)
@@ -321,7 +343,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     error:
       typeof error === 'string' || error === null
         ? error
-        : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
+        : error.kind === 'disconnected'
+          ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
+          : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
     clearError,
     isRootBusy: busyKeys.has(onPr(ROOT_KEY)),
     /** The person's own new comments and replies, oldest first. */
