@@ -33,6 +33,7 @@ import {
   type ReleasedMacDaemonJob
 } from '../executable-host/macos/macos-daemon-job-state'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
+import { BUN_MAY_LOAD_FOR_MS } from './daemon-startup-timeout'
 import type { AsideChatDaemon } from './daemon-spawner-types'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
@@ -67,6 +68,7 @@ export function createOutOfProcessLauncher(
       // Adoption and preflight share one absolute recovery budget.
       const launchStartedAtMs = Date.now()
       const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
+      const bunMayLoadUntilMs = performance.now() + BUN_MAY_LOAD_FOR_MS
       const pidPath = requestedPidPath ?? getDaemonPidPath(runtimeDir)
       const ownEntryPath = getDaemonEntryPath(policy.entryFileName)
       const server = await serverHost.resolveServerDaemonHost(ownEntryPath, pidPath)
@@ -115,7 +117,7 @@ export function createOutOfProcessLauncher(
         })
         const resolveGeneration = () =>
           generationLaunch.resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion })
-        let generation = resolveGeneration()
+        let generation = await resolveGeneration()
         const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
         // Bind before the spawn: serve unpacks the copy only after its daemon starts.
         setRunningAppImageGenerationRoot(generation?.generationRoot)
@@ -143,6 +145,7 @@ export function createOutOfProcessLauncher(
             pruneStaging?: boolean
             checkLiveGuard?: boolean
             onPreviousJob?: (job: ReleasedMacDaemonJob) => void
+            bunMayLoadUntilMs?: number
           }
         ) => {
           signal?.throwIfAborted()
@@ -235,10 +238,15 @@ export function createOutOfProcessLauncher(
             generation.fallback === 'no-extracted-copy'
           ) {
             if (await waitForAppImageCopyPreExtraction()) {
-              generation = resolveGeneration()
+              generation = await resolveGeneration()
             } else {
               trackAppImageCopyMissing(getAppImageCopyProblem())
             }
+          }
+          if (!generation || 'fallback' in generation) {
+            const ownCopy = { entryPath, appVersion }
+            generation =
+              (await generationLaunch.resolveRunningCopyDaemonLaunch(ownCopy)) ?? generation
           }
           return generation && 'launch' in generation ? generation.launch : null
         }
@@ -340,7 +348,7 @@ export function createOutOfProcessLauncher(
         }
         await guard.settle()
         if (await crashes?.beforeSpawn(movedAside ? null : initialOwner)) {
-          generation = resolveGeneration()
+          generation = await resolveGeneration()
         }
 
         noteStage('launch')
@@ -355,6 +363,8 @@ export function createOutOfProcessLauncher(
             // The moved daemon still holds a launchd slot, and a fork must not succeed it.
             ...(movedAside ? { stagedMacHandover: true, incumbentIsMacLaunchd } : {}),
             gen: launchGeneration,
+            // Only while no older daemon waits for this one.
+            bunMayLoadUntilMs: movedAside ? undefined : bunMayLoadUntilMs,
             pruneStaging: true,
             checkLiveGuard: true,
             onPreviousJob: (job) => {
