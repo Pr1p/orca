@@ -9,8 +9,10 @@ const WINDOWS_VIRTUAL_STORE_DIR_MAX_LENGTH = 36
 
 function usesMobileGlobalVirtualStore({ env = process.env, platform = process.platform } = {}) {
   const rootDefault = rootPnpmfile.usesGlobalVirtualStore({ env })
-  if (platform === 'win32' && env[rootPnpmfile.FORCE_IN_CI_ENV] !== '1') {
-    return rootDefault && env[rootPnpmfile.GLOBAL_VIRTUAL_STORE_ENV] === '1'
+  if (platform === 'win32') {
+    const withoutForce = { ...env, [rootPnpmfile.FORCE_IN_CI_ENV]: undefined }
+    const ciForced = !rootPnpmfile.usesGlobalVirtualStore({ env: withoutForce })
+    return rootDefault && (ciForced || env[rootPnpmfile.GLOBAL_VIRTUAL_STORE_ENV] === '1')
   }
   return rootDefault
 }
