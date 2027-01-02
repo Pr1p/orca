@@ -151,8 +151,8 @@ export function PendingBrowserAnnotationCard({
         )}
         onEscapeKeyDown={(event) => {
           event.preventDefault()
-          // Esc during IME composition only ends the composition.
-          if (event.isComposing || event.keyCode === 229) {
+          // Esc during IME composition only ends the composition; a held Escape stops at what it closed.
+          if (event.repeat || event.isComposing || event.keyCode === 229) {
             return
           }
           handleEscape(event)
@@ -304,11 +304,13 @@ export function PendingBrowserAnnotationCard({
           className="h-24 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
           autoFocus
           onKeyDown={(event) => {
-            // Esc during IME composition only ends the composition.
+            // Esc during IME composition only ends the composition; a held Escape stops at what it closed.
             if (event.key === 'Escape' && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault()
               event.stopPropagation()
-              handleEscape(event.nativeEvent)
+              if (!event.repeat) {
+                handleEscape(event.nativeEvent)
+              }
               return
             }
             if (isScreenSubmitShortcut(event)) {

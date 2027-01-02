@@ -29,6 +29,10 @@ export function useGrabEscapeKey(
         }
         e.preventDefault()
         e.stopPropagation()
+        // A held Escape that closed the comment card, notes list or a menu must not also leave the mode.
+        if (e.repeat) {
+          return
+        }
         if (interceptAnnotateEscape(browserPageId)) {
           return
         }
