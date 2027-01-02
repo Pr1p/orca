@@ -194,6 +194,10 @@ export function assertAgentBrowserPassthroughStaysOnPage(
   if (command === 'cookies' && subcommand === 'clear') {
     refuse('`cookies clear`', COOKIE_CLEAR_HINT)
   }
+  // Returns the tokened loopback CDP proxy URL; connecting directly bypasses Orca's guards.
+  if (command === 'get' && subcommand === 'cdp-url') {
+    refuse('`get cdp-url`', 'Orca manages the CDP connection itself.')
+  }
   if (command === 'click' && args.includes('--new-tab')) {
     refuse('`click --new-tab`', TAB_HINT)
   }

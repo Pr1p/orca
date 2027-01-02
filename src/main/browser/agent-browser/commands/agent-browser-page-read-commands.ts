@@ -135,6 +135,12 @@ export class AgentBrowserPageReadCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
+    if (what === 'cdp-url') {
+      throw new BrowserError(
+        'invalid_argument',
+        'get does not expose `cdp-url`. Orca manages the CDP connection itself.'
+      )
+    }
     return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,

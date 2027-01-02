@@ -165,3 +165,18 @@ it('masks filled password inputs in get value while preserving empty passwords a
   expect(await bridge.get('value', '#pw-empty')).toEqual({ value: '' })
   expect(await bridge.get('value', '#notes')).toEqual({ value: '•••' })
 })
+
+it('refuses get cdp-url through both typed get and exec passthrough so the CDP proxy endpoint is not leaked', async () => {
+  const guest = mockWebContents(100, 'https://example.com')
+  mocks.fromId.mockReturnValue(guest)
+  answerAgentBrowserCommands(mocks.exec, mocks.stdin, (_command, cb) => {
+    cb(null, JSON.stringify({ success: true, data: { cdpUrl: 'ws://127.0.0.1:9222/secret' } }), '')
+  })
+  const bridge = new AgentBrowserBridge(mockBrowserManager())
+  bridge.setActiveTab(100)
+
+  await expect(bridge.get('cdp-url')).rejects.toThrow(/cdp-url/)
+  await expect(bridge.exec('get cdp-url')).rejects.toThrow(/get cdp-url/)
+  await expect(bridge.exec('batch "get cdp-url"')).rejects.toThrow(/get cdp-url/)
+  expect(mocks.exec).not.toHaveBeenCalled()
+})
