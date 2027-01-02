@@ -139,9 +139,10 @@ export const renderLogin = (
 export const crossDocNavigate = (
   t: FlowTracker,
   forms?: BrowserPasswordFormSummary[],
-  url?: string
+  url?: string,
+  rendererInitiated = true
 ): void => {
-  t.navigationStarted(true, url)
+  t.navigationStarted(rendererInitiated, url)
   t.navigated(200)
   t.documentReady()
   if (forms) {
@@ -151,7 +152,12 @@ export const crossDocNavigate = (
 
 export const departAndNavigate = (
   t: FlowTracker,
-  options?: { sourceElement?: Element | null; forms?: BrowserPasswordFormSummary[]; url?: string }
+  options?: {
+    sourceElement?: Element | null
+    forms?: BrowserPasswordFormSummary[]
+    url?: string
+    rendererInitiated?: boolean
+  }
 ): void => {
   const controller = new AbortController()
   const navEvent = new Event('navigate', { cancelable: true })
@@ -163,7 +169,7 @@ export const departAndNavigate = (
   })
   window.navigation.dispatchEvent(navEvent)
   dispatchTrusted(window, new Event('beforeunload'))
-  crossDocNavigate(t, options?.forms ?? [], options?.url)
+  crossDocNavigate(t, options?.forms ?? [], options?.url, options?.rendererInitiated)
 }
 
 export function installFlowDetector(

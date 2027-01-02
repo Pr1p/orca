@@ -288,7 +288,7 @@ export class BrowserPasswordLoginTracker {
       this.startAttempt(this.pendingCapture.origin, this.pendingCapture.capture, 'navigating')
     }
     const attempt = this.attempt
-    if (attempt && (attempt.stage === 'submitted' || rendererInitiated)) {
+    if (attempt && rendererInitiated) {
       const pending =
         attempt.stage === 'loaded' ||
         isMatchingPendingCapture(attempt, this.pendingCapture) ||
@@ -305,14 +305,13 @@ export class BrowserPasswordLoginTracker {
       if (action && action === attempt.pendingDestination && !targetsPasswordAction(url, action)) {
         action = endpoint(attempt.capture)
       }
-      if (action !== undefined && (!rendererInitiated || !targetsPasswordAction(url, action))) {
+      if (action !== undefined && !targetsPasswordAction(url, action)) {
         return this.dropAttempt()
       }
       this.pendingCapture = null
       // A replacement's native retry can only confirm its first navigation.
       attempt.requiredAction = attempt.canConfirmRetry ? null : action
-      attempt.pendingDestination =
-        rendererInitiated && action === undefined ? webEndpoint(url) : null
+      attempt.pendingDestination = action === undefined ? webEndpoint(url) : null
       attempt.stage = 'navigating'
       this.cancelTimer()
       return

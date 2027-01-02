@@ -170,11 +170,15 @@ describe('browser password login detection invariants', () => {
     expect(latestOffer()).toBeNull()
     await vi.advanceTimersByTimeAsync(7000)
     expect(latestOffer()).toBeNull()
+
+    // Browser-initiated navigation (address bar, back/forward, reload) drops a pending submission.
+    fillAndSubmit(fastRetry, 'bob@example.com', 'abandoned-bad')
+    await depart({ url: 'https://other.example.org/', rendererInitiated: false })
+    expect(latestOffer()).toBeNull()
   })
 
   it('offers to save on genuine SPA logins across two-step, slow-visible, signup->login, and formless transitions', async () => {
     const app = document.body.appendChild(document.createElement('div'))
-    const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
     app.innerHTML = `<form><input type="email" name="email" autocomplete="username"><button type="submit">Continue</button></form>`
     typeInto(app.querySelector('input')!, 'a@example.com')
