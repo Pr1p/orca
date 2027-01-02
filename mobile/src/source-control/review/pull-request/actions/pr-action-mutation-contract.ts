@@ -39,7 +39,9 @@ export type PrActionsEngineConfig = {
   onChange: () => void
 }
 
-export function prActionsIdentity(cfg: PrActionsEngineConfig): string {
+export function prActionsIdentity(
+  cfg: Pick<PrActionsEngineConfig, 'provider' | 'prNumber' | 'prRepo' | 'gitlabProject'>
+): string {
   const provider = cfg.provider ?? 'github'
   const repo =
     provider === 'gitlab'

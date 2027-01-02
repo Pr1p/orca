@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { recomputeOn } from '../../../../hooks/recompute-on'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { triggerError } from '../../../../platform/haptics/haptics'
+import { useRefusalExpiry } from '../../../../query/offline-refusal'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -32,7 +35,7 @@ import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import { PrActionsEngine, type PrActionBusyKey } from './pr-actions-engine'
-import type { PrActionMutations } from './pr-action-mutation-contract'
+import { prActionsIdentity, type PrActionMutations } from './pr-action-mutation-contract'
 
 export type PrActionsInput = {
   hostId?: string
@@ -83,6 +86,7 @@ export function useMobilePrActions(input: PrActionsInput) {
     gitlabAssignableUsers,
     refetch
   } = input
+  const t = useMobileTranslation()
   const queryClient = useQueryClient()
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const [, forceRender] = useReducer((n: number) => n + 1, 0)
@@ -164,23 +168,42 @@ export function useMobilePrActions(input: PrActionsInput) {
     refetch
   ])
 
-  const ready = input.mutations !== undefined || (client !== null && connState === 'connected')
+  const isReady = input.mutations !== undefined || (client !== null && connState === 'connected')
+  const identity = prActionsIdentity({ provider, prNumber, prRepo, gitlabProject })
+  const [refusedIdentity, setRefusedIdentity] = useState<string | null>(null)
+  useRefusalExpiry(refusedIdentity !== null, isReady, () => setRefusedIdentity(null))
+
+  const ready = useCallback(() => {
+    if (!isReady) {
+      triggerError()
+      setRefusedIdentity(identity)
+      return false
+    }
+    setRefusedIdentity(null)
+    return true
+  }, [identity, isReady])
 
   return {
     busy: engine.busy,
     isBusy: useCallback((key: PrActionBusyKey) => engine.isBusy(key), [engine]),
-    error: engine.error,
+    error:
+      refusedIdentity !== null && refusedIdentity === identity
+        ? t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
+        : engine.error,
     blocked: engine.blocked,
-    clearError: useCallback(() => engine.clearError(), [engine]),
+    clearError: useCallback(() => {
+      setRefusedIdentity(null)
+      engine.clearError()
+    }, [engine]),
     clearBlocked: useCallback(() => engine.clearBlocked(), [engine]),
     merge: useCallback(
       (...args: Parameters<PrActionsEngine['merge']>): Promise<boolean> =>
-        ready ? engine.merge(...args) : Promise.resolve(false),
+        ready() ? engine.merge(...args) : Promise.resolve(false),
       [engine, ready]
     ),
     setAutoMerge: useCallback(
       (enabled: boolean, method?: Parameters<PrActionsEngine['setAutoMerge']>[1]) => {
-        if (ready) {
+        if (ready()) {
           void engine.setAutoMerge(enabled, method)
         }
       },
@@ -188,25 +211,25 @@ export function useMobilePrActions(input: PrActionsInput) {
     ),
     updateState: useCallback(
       (state: 'open' | 'closed') => {
-        if (ready) {
+        if (ready()) {
           void engine.updateState(state)
         }
       },
       [engine, ready]
     ),
     markReadyForReview: useCallback(() => {
-      if (ready) {
+      if (ready()) {
         void engine.setDraft(false)
       }
     }, [engine, ready]),
     markDraft: useCallback(() => {
-      if (ready) {
+      if (ready()) {
         void engine.setDraft(true)
       }
     }, [engine, ready]),
     requestReviewer: useCallback(
       (login: string) => {
-        if (ready) {
+        if (ready()) {
           void engine.requestReviewer(login)
         }
       },
@@ -214,7 +237,7 @@ export function useMobilePrActions(input: PrActionsInput) {
     ),
     removeReviewer: useCallback(
       (login: string) => {
-        if (ready) {
+        if (ready()) {
           void engine.removeReviewer(login)
         }
       },
@@ -222,7 +245,7 @@ export function useMobilePrActions(input: PrActionsInput) {
     ),
     rerunFailingChecks: useCallback(
       (heads: { headSha?: string; expectedHeadSha?: string }) => {
-        if (ready) {
+        if (ready()) {
           void engine.rerunFailingChecks(heads)
         }
       },
