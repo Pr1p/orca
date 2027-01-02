@@ -1,11 +1,13 @@
 const { withSettingsGradle } = require('expo/config-plugins')
 
-// Why: On Windows, AGP defaults each native library's CMake buildStagingDirectory to
-// `<projectDir>/.cxx`. Under pnpm's virtual store, deep CMake scratch and prefab paths
-// (such as react-native-libsodium's CMakeTmp and react-native-worklets' ReactAndroidConfig.cmake)
-// exceed the 260-character MAX_PATH limit enforced by AGP's bundled Ninja, failing CMake
-// configure or looping `manifest 'build.ninja' still dirty`. Relocating staging to a short
-// hash-keyed directory isolates worktrees and leaves macOS/Linux builds untouched.
+// Why: On Windows, Android native CMake/Ninja builds fail in three ways:
+// 1. AGP defaults buildStagingDirectory to `<projectDir>/.cxx`, whose deep pnpm paths exceed
+//    Ninja's 260-char MAX_PATH (failing CMakeTestCCompiler and looping build.ninja in worklets).
+// 2. AGP passes -DCMAKE_OBJECT_PATH_MAX=1024, mirroring pnpm store paths into CMakeFiles/*.dir
+//    past 260 chars; capping at 250 forces CMake to hash long object directories.
+// 3. react-native-libsodium passes -DNODE_MODULES_DIR with Windows backslashes, which CMake
+//    parses as invalid escapes (`\U`) in add_library; normalizing to `/` avoids patching the pkg.
+// Gated on Windows so macOS and Linux builds are untouched.
 const MARKER = 'orca: windows cmake staging'
 
 const STAGING_BLOCK = `
@@ -20,9 +22,15 @@ if (System.getProperty('os.name', '').toLowerCase(java.util.Locale.ROOT).contain
           .digest("\${orcaRootKey}:\${proj.path}".getBytes('UTF-8'))
         def shortId = digest.encodeHex().toString().substring(0, 8)
         proj.android.externalNativeBuild.cmake.buildStagingDirectory = new File(orcaCxxBase, shortId)
-        // AGP sets CMAKE_OBJECT_PATH_MAX=1024, which mirrors deep pnpm store paths into CMakeFiles/*.dir
-        // and exceeds Windows MAX_PATH; capping it at 250 forces CMake to hash long object directories.
         proj.android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=250')
+      }
+    }
+    if (proj.name == 'react-native-libsodium') {
+      proj.afterEvaluate {
+        def cmakeArgs = proj.android.defaultConfig.externalNativeBuild.cmake.arguments
+        cmakeArgs.replaceAll { arg ->
+          arg.startsWith('-DNODE_MODULES_DIR=') ? arg.replace('\\\\', '/') : arg
+        }
       }
     }
   }

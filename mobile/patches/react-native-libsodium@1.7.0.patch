@@ -1,17 +1,3 @@
-diff --git a/android/build.gradle b/android/build.gradle
-index 49282df744daa7ba04f3ae97d14731818a47e772..a82d2f997a304f7f506253c7b4fc8c8577f8065b 100644
---- a/android/build.gradle
-+++ b/android/build.gradle
-@@ -38,7 +38,8 @@ static def findNodeModules(baseDir) {
-     def nodeModulesPath = Paths.get(basePath.toString(), "node_modules")
-     def reactNativePath = Paths.get(nodeModulesPath.toString(), "react-native")
-     if (nodeModulesPath.toFile().exists() && reactNativePath.toFile().exists()) {
--      return nodeModulesPath.toString()
-+      // Orca: CMake treats Windows backslashes in -DNODE_MODULES_DIR as escape sequences.
-+      return nodeModulesPath.toString().replace('\\', '/')
-     }
-     basePath = basePath.getParent()
-   }
 diff --git a/ios/Libsodium.mm b/ios/Libsodium.mm
 index fbc745de0b351ca6193930a5682e5fa44589e8bf..7f75eaa3e62230435bd634882cdb98cd38ced0b6 100644
 --- a/ios/Libsodium.mm
