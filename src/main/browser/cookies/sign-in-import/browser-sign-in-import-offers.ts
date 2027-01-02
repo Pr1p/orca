@@ -143,6 +143,40 @@ function stillOfferable(guest: WebContents, site: string, generation: number): b
   )
 }
 
+async function hasSignInField(
+  guest: WebContents,
+  site: string,
+  generation: number
+): Promise<boolean> {
+  if (await pageShowsSignInField(guest)) {
+    return true
+  }
+  if (!stillOfferable(guest, site, generation)) {
+    return false
+  }
+  await new Promise((resolve) => setTimeout(resolve, LATE_FORM_RECHECK_MS))
+  return stillOfferable(guest, site, generation) && (await pageShowsSignInField(guest))
+}
+
+async function verifyPublishedOffer(
+  guest: WebContents,
+  browserPageId: string,
+  site: string
+): Promise<void> {
+  const generation = nextGeneration(guest.id)
+  if (await hasSignInField(guest, site, generation)) {
+    return
+  }
+  if (
+    stillOfferable(guest, site, generation) &&
+    !guest.isLoadingMainFrame() &&
+    signInPageMatch(guest.getURL())?.needsField === true &&
+    hasOffer(browserPageId, site)
+  ) {
+    withdrawForGuest(guest.id)
+  }
+}
+
 async function evaluate(guest: WebContents): Promise<void> {
   if (guest.isDestroyed() || !isVisible(guest)) {
     return
@@ -155,11 +189,13 @@ async function evaluate(guest: WebContents): Promise<void> {
   const { site } = match
   const context = browserManager.getRendererContextForGuest(guest.id)
   // Never on pages an agent drives or drove since the person last touched them.
-  if (
-    !context ||
-    browserManager.control.isAgentLeadingGuest(guest.id) ||
-    hasOffer(context.browserPageId, site)
-  ) {
+  if (!context || browserManager.control.isAgentLeadingGuest(guest.id)) {
+    return
+  }
+  if (hasOffer(context.browserPageId, site)) {
+    if (match.needsField) {
+      await verifyPublishedOffer(guest, context.browserPageId, site)
+    }
     return
   }
   const generation = nextGeneration(guest.id)
@@ -167,11 +203,8 @@ async function evaluate(guest: WebContents): Promise<void> {
   if (!jar || (await isSignInImportQuiet(jar, site))) {
     return
   }
-  if (match.needsField && !(await pageShowsSignInField(guest))) {
-    await new Promise((resolve) => setTimeout(resolve, LATE_FORM_RECHECK_MS))
-    if (!stillOfferable(guest, site, generation) || !(await pageShowsSignInField(guest))) {
-      return
-    }
+  if (match.needsField && !(await hasSignInField(guest, site, generation))) {
+    return
   }
   const source = await findSiteCookieSource(site)
   if (!source) {
@@ -225,7 +258,7 @@ function schedule(guest: WebContents): void {
     return
   }
   const pageId = browserManager.getRendererContextForGuest(guest.id)?.browserPageId
-  if (!isVisible(guest) || hasOffer(pageId, match.site)) {
+  if (!isVisible(guest) || (hasOffer(pageId, match.site) && !match.needsField)) {
     return
   }
   const timer = setTimeout(() => {
